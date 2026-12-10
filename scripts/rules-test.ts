@@ -2,12 +2,13 @@
 // Rule test: one lead through every rule, with assertions. Runs in `npm run
 // build`, so a rule that breaks the flow stops the build.
 import assert from 'node:assert/strict';
-import { configIssues, floorFor, priceFor, priceLabelFor, rulesConfig, assertConfig, leadsConfig, ConfigConflictError } from '../src/lib/rules';
+import { configIssues, floorFor, priceFor, priceLabelFor, rulesConfig, limitsConfig, assertConfig, leadsConfig, ConfigConflictError } from '../src/lib/rules';
 import { dayPlan } from '../src/lib/markets';
-import { assessCandidate, cleanName, duplicateReason } from './lib/leadQuality';
+import { assessCandidate, cleanName, duplicateReason, isNewsTitle, newsBusinessName, isGenericTitle } from './lib/leadQuality';
 import { emailEligibility, emailQueue, sendsFor, followUpAfterDays } from '../src/lib/batches';
 import { buildDraft, checkEmail } from '../src/lib/emails';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
+import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote } from '../src/lib/channels';
 import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
 import { leadEconomics } from '../src/lib/economics';
 import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
@@ -32,9 +33,12 @@ function lead(patch: Partial<Lead> = {}): Lead {
     countryCode: 'US',
     currency: 'USD',
     email: 'owner@borobakery.com',
+    emailStatus: 'verified',
+    emailReason: 'Email domain matches the business website.',
+    emailSource: 'https://borobakery.com/contact',
     phone: '(216) 555-0123',
     hoursListed: true,
-    website: { status: 'none' },
+    website: { status: 'none', url: 'https://borobakery.com' },
     google: { reviews: 12, rating: 3.6, photos: 2, verified: false, unansweredReviews: 8, categoryMedianReviews: 40 },
     social: { platforms: [], lastPostDays: null, known: true },
     branding: { logo: false, photos: 2 },
@@ -77,7 +81,21 @@ assert.equal(keep.ok, true);
 assert.equal(keep.name, "Joe's Deli");
 assert.equal(cleanName('About Us | Cleveland Diesel Repair'), null);
 assert.equal(cleanName('Best 10 Bakeries in Cleveland'), null);
-pass('lead quality: listicles, chains, directories and generic pages rejected; one business kept');
+const news = assessCandidate({ title: 'Brevato Café Limerick opens new Thomas Street store', url: 'https://limerickleader.ie/news/brevato', content: 'A new cafe.' });
+assert.equal(news.ok, false);
+assert.equal(news.reason, 'news or launch story');
+assert.ok(isNewsTitle('BWG Opens New Brevato Café In Limerick City'));
+assert.ok(isNewsTitle('Caffè Vergnano opens in Limerick City'));
+assert.ok((newsBusinessName('Caffè Vergnano opens in Limerick City') ?? '').includes('Caffè Vergnano'));
+assert.ok(isGenericTitle('Black Hair Salon Cleveland'));
+assert.ok(isGenericTitle('Car Repair Adelaide'));
+assert.ok(isGenericTitle('Apartment Cleaning Limerick'));
+for (const title of ['Black Hair Salon Cleveland, Ohio', 'Car Repair Adelaide', 'Apartment Cleaning Limerick']) {
+  const generic = assessCandidate({ title, url: 'https://example.com/x', content: 'A service.' });
+  assert.equal(generic.ok, false, `${title} must be rejected`);
+  assert.equal(generic.reason, 'category and place only');
+}
+pass('lead quality: listicles, chains, directories, news stories and category-only titles rejected; one business kept');
 
 // 4. Dedupe: name + city, own domain, phone.
 assert.equal(duplicateReason(lead(), lead({ id: 'x' })), 'same name and city');
@@ -104,7 +122,8 @@ assert.ok(ukOffer.floor < ukOffer.price);
 pass('scoring picks the website offer and prices it in the lead currency');
 
 // 6. Email rules: no email, reply, two sends, follow-up window.
-assert.equal(emailEligibility(lead({ email: undefined })), 'No email');
+assert.equal(emailEligibility(lead({ email: undefined, website: { status: 'none' } })), 'No email — call or use the form instead');
+assert.equal(emailEligibility(lead({ emailStatus: 'unverified' })), 'Email not verified — kept out of the sending pool');
 assert.equal(emailEligibility(lead({ status: 'replied' })), 'Replied — no more email');
 const sent1 = lead({ status: 'contacted', contactedAt: new Date(now.getTime() - day).toISOString() });
 assert.equal(sendsFor(sent1), 1);
@@ -114,7 +133,9 @@ assert.equal(emailEligibility(due, now), null);
 assert.equal(followUpAfterDays(), rulesConfig.sender.followUpAfterDays);
 const twice = lead({ status: 'contacted', contactedAt: new Date(now.getTime() - 10 * day).toISOString(), followUps: 1 });
 assert.equal(emailEligibility(twice, now), 'Two emails already sent');
-pass('email rules: no email, replied, one follow-up after the wait, never a third');
+assert.equal(emailQueue([lead({ emailStatus: 'unverified' })], [], '2026-12-10', now).length, 0);
+assert.equal(emailQueue([lead()], [], '2026-12-10', now).length, 1);
+pass('email rules: no email, unverified held, replied, one follow-up after the wait, never a third');
 
 // 7. Draft passes the strict check in USD and GBP; a wrong price fails.
 for (const l of [lead(), uk]) {
@@ -131,7 +152,8 @@ const wrong = { ...goodDraft, offer: { ...goodDraft.offer, price: 1 } };
 assert.equal(checkEmail(wrong, lead(), scoreLead(lead()).bestOffer, emailConfig).ok, false);
 assert.equal(priceFor('website', 'CAD'), 479);
 assert.equal(floorFor('website', 'CAD'), Math.round(479 * 0.7));
-pass('strict check passes in USD and GBP, fails a wrong price, floor stays fixed');
+assert.ok(goodDraft.body.includes('1223 Argonne Rd, South Euclid, OH 44121'));
+pass('strict check passes in USD and GBP, fails a wrong price, floor stays fixed, signature has the postal address');
 
 // 8. Call sheet: 20 max, hot first, swap only at 10 points, short sheet message.
 const many = Array.from({ length: 25 }, (_, i) =>
@@ -155,11 +177,11 @@ assert.ok(sheetShortMessage(small)?.includes('sheet is short'));
 pass('call sheet: fixed 20, hot then warm, logged 10-point swap, honest short message');
 
 // 9. Warm-up: 5, then +5 every 3 days, 50 max, weekday floor.
-const start = new Date('2026-12-01T10:00:00Z');
-const firstSend: SentRecord[] = [{ leadId: 'a', date: '2026-12-01', at: '2026-12-01T10:00:00Z', provider: 'test', kind: 'first' }];
+const start = new Date('2026-12-10T10:00:00Z');
+const firstSend: SentRecord[] = [{ leadId: 'a', date: '2026-12-10', at: '2026-12-10T10:00:00Z', provider: 'test', kind: 'first' }];
 const stage1 = warmupStatus(firstSend, [], start);
 assert.equal(stage1.allowed, 5);
-const stage3 = warmupStatus(firstSend, [], new Date('2026-12-08T10:00:00Z'));
+const stage3 = warmupStatus(firstSend, [], new Date('2026-12-17T10:00:00Z'));
 assert.ok(stage3.allowed >= 15);
 const warm = warmupStatus(firstSend, [], new Date('2027-02-01T10:00:00Z'));
 assert.equal(warm.allowed, 50);
@@ -196,6 +218,47 @@ assert.ok(after.log.some((l) => l.bucket === 'category' && l.to === 'Bakeries'))
 assert.ok(after.log.every((l) => l.bucket !== 'price'));
 assert.ok(after.log[0].before === 0 && after.log[0].after > 0);
 pass('learning: 30-send minimum, winner promoted, before/after logged, no price change');
+
+// 12. Email trust: own domain, name domain and personal pass; directory and
+// off-site fail. Only verified addresses reach the send queue.
+const siteLead = lead();
+assert.equal(verifyEmail('owner@borobakery.com', siteLead, 'https://borobakery.com/contact').status, 'verified');
+assert.equal(verifyEmail('hello@boro-bakery.com', siteLead, 'https://borobakery.com/contact').status, 'verified');
+assert.equal(verifyEmail('borobakery@gmail.com', siteLead, 'https://borobakery.com/').status, 'verified');
+assert.equal(verifyEmail('info@weddingrule.co', siteLead, 'https://borobakery.com/contact').status, 'unverified');
+assert.equal(verifyEmail('owner@borobakery.com', siteLead, 'https://www.yelp.com/biz/boro-bakery').status, 'unverified');
+assert.equal(verifyEmail('hello@random-domain.com', siteLead, 'https://borobakery.com/').status, 'unverified');
+assert.equal(verifyEmail('owner@borobakery.com', lead({ website: { status: 'none' } }), 'https://borobakery.com/').status, 'unverified');
+pass('email trust: own domain, name domain and personal mailbox pass; directory, off-site and no-site fail');
+
+// 13. Channels: call then email, form before social, form message, honest no-email.
+const withForm = lead({
+  phone: undefined,
+  email: undefined,
+  emailStatus: undefined,
+  contactForm: { url: 'https://borobakery.com/contact', fields: ['name', 'email', 'message'] },
+  socialPage: { platform: 'Instagram', url: 'https://instagram.com/borobakery' },
+});
+assert.equal(bestChannel(withForm)?.channel, 'form');
+assert.equal(rankChannels(withForm).map((c) => c.channel).join(','), 'form,social');
+assert.equal(bestChannel(lead())?.channel, 'call');
+assert.equal(rankChannels(lead()).map((c) => c.channel).join(','), 'call,email');
+const emailOnly = lead({ phone: undefined });
+assert.equal(bestChannel(emailOnly)?.channel, 'email');
+const formMessage = buildFormMessage(withForm, scoreLead(withForm).bestOffer);
+assert.ok(formMessage.includes('Boro Bakery'));
+assert.ok(formMessage.includes(scoreLead(withForm).bestOffer.priceLabel));
+assert.ok(!formMessage.includes('info@'));
+assert.equal(emailNote(withForm).includes('Call instead') || emailNote(withForm).includes('contact form'), true);
+pass('channels: call, email, form, social ranked; form message is short and has no invented address');
+
+// 14. Confirmed settings: warm-up start, postal address, verified-only sender.
+assert.equal(limitsConfig.warmup.startDate, '2026-12-10');
+assert.ok(emailConfig.sender.address?.includes('1222') === false && emailConfig.sender.address?.includes('1223 Argonne Rd'));
+assert.equal(rulesConfig.sender.signatureEmail, 'thatscorb98@gmail.com');
+assert.equal(emailQueue([lead({ emailStatus: 'unverified' })], [], '2026-12-10', now).length, 0);
+assert.equal(emailQueue([lead()], [], '2026-12-10', now).length, 1);
+pass('settings: warm-up starts 2026-12-10, signature address set, sender takes only verified email');
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);
