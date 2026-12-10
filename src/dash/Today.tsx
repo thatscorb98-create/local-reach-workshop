@@ -37,7 +37,7 @@ function Delta({ value, unit = '', moneyMode = false }: { value: number; unit?: 
           <path d={up ? 'M5 8.5V1.5M2 4.5 5 1.5l3 3' : 'M5 1.5v7M2 5.5 5 8.5l3-3'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
         )}
       </svg>
-      <span>{flat ? 'no change' : `${up ? '+' : 'уИт'}${size} vs last week`}</span>
+      <span>{flat ? 'no change' : `${up ? '+' : '\u2212'}${size} vs last week`}</span>
     </span>
   );
 }
