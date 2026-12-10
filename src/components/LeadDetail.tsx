@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Lead } from '../lib/types';
 import { genericInbox, offerEvidence, scoreLead, websiteLabel } from '../lib/scoring';
+import { bestChannel, emailNote, rankChannels } from '../lib/channels';
 import { addNote, markBounced, markReplied, setDoNotContact, setLeadStatus } from '../lib/store';
 import { emailsDueLabel } from '../lib/outreach';
 import { fmtDateTime, miles } from '../lib/format';
@@ -17,6 +18,8 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
   const sources = lead.sources ?? [];
   const g = lead.google;
   const social = lead.social;
+  const channels = rankChannels(lead);
+  const best = bestChannel(lead);
 
   function savePlaceholderNote() {
     if (!note.trim()) return;
@@ -76,9 +79,14 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
               >
                 Full profile ↗
               </button>
-              {lead.email ? (
+              {lead.email && lead.emailStatus === 'verified' ? (
                 <a className="btn sm" href={`mailto:${lead.email}?subject=${encodeURIComponent(`A quick note about ${lead.business}`)}`}>
                   Email
+                </a>
+              ) : null}
+              {lead.contactForm?.url ? (
+                <a className="btn sm" href={lead.contactForm.url} target="_blank" rel="noreferrer">
+                  Contact form
                 </a>
               ) : null}
               {lead.phone ? (
@@ -149,13 +157,40 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
             <div className="section-label">How to reach them</div>
             <div className="card tight stack-sm">
               <div className="row spread">
+                <span className="small muted">Best channel</span>
+                <span className="small">{best ? `${best.label} — ${best.reason}` : 'none yet'}</span>
+              </div>
+              <div className="row spread">
                 <span className="small muted">Email</span>
                 <span className="row tight">
                   <span className="mono">{lead.email ?? 'none found'}</span>
                   {lead.email ? <CopyButton text={lead.email} label="Copy" /> : null}
                 </span>
               </div>
-              {lead.email && genericInbox(lead.email) ? <span className="small" style={{ color: 'var(--warn)' }}>Generic inbox. Expect a slower reply.</span> : null}
+              <span className="small" style={{ color: lead.emailStatus === 'verified' ? 'var(--ok)' : 'var(--warn)' }}>{emailNote(lead)}</span>
+              {lead.email && lead.emailStatus === 'verified' && genericInbox(lead.email) ? (
+                <span className="small" style={{ color: 'var(--warn)' }}>Generic inbox. Expect a slower reply.</span>
+              ) : null}
+              <div className="row spread">
+                <span className="small muted">Contact form</span>
+                <span className="small" style={{ textAlign: 'right', overflowWrap: 'anywhere' }}>
+                  {lead.contactForm ? `${lead.contactForm.url}${lead.contactForm.fields.length ? ` · fields: ${lead.contactForm.fields.slice(0, 5).join(', ')}` : ''}` : 'none found'}
+                </span>
+              </div>
+              <div className="row spread">
+                <span className="small muted">Social page</span>
+                <span className="small" style={{ textAlign: 'right' }}>
+                  {lead.socialPage ? (
+                    <a href={lead.socialPage.url} target="_blank" rel="noreferrer">
+                      {lead.socialPage.platform} ↗
+                    </a>
+                  ) : 'none found'}
+                </span>
+              </div>
+              <div className="row spread">
+                <span className="small muted">Channels</span>
+                <span className="small" style={{ textAlign: 'right' }}>{channels.map((c) => c.label).join(' → ') || 'none'}</span>
+              </div>
               <div className="row spread">
                 <span className="small muted">Phone</span>
                 <span className="row tight">
@@ -234,7 +269,7 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
                 <span className="small muted">Lead fetched {fmtDateTime(lead.fetchedAt)}. Fields that were not in these results are left empty on purpose.</span>
               </div>
             ) : (
-              <p className="small muted">No source URL on this lead. CSV leads keep the file you imported as their source.</p>
+              <p className="small muted">No source URL on this lead{sources ? '' : ''}. CSV leads keep the file you imported as their source.</p>
             )}
           </section>
 
