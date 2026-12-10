@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { addCallLog, setCallDone, setDoNotContact, markBounced, markReplied, todayISO } from '../lib/store';
+import { addCallLog, addFormLog, setCallDone, setDoNotContact, markBounced, markReplied, todayISO } from '../lib/store';
 import { useAppState } from '../lib/useStore';
 import { profileScript, leadBackground, offersForProfile } from '../lib/callprofile';
 import { leadEconomics, money } from '../lib/economics';
 import { websiteLabel, scoreLead } from '../lib/scoring';
+import { rankChannels, buildFormMessage, emailNote, bestChannel } from '../lib/channels';
 import { emailsDueLabel } from '../lib/outreach';
 import { fmtDateTime } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -48,6 +49,10 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
   const offers = offersForProfile(lead);
   const econ = leadEconomics(lead, offer);
   const sent = state.sent.filter((s) => s.leadId === lead.id);
+  const channels = rankChannels(lead);
+  const best = bestChannel(lead);
+  const formMessage = buildFormMessage(lead, offer);
+  const formLog = state.formLog[lead.id] ?? [];
   const calls = state.callLog[lead.id] ?? [];
   const todayNotes = state.calls[todayISO()]?.notes?.[lead.id];
   const siteSource = lead.website.url ?? lead.sources[0]?.url;
@@ -75,7 +80,7 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
           <h1>{lead.business}</h1>
           <p className="sub">
             {offer.label} fit · {offer.priceLabel} {offer.priceNote} · expected profit {money(econ.expectedProfitLocal, offer.currency)} per contact
-            attempt · {econ.channel === 'email' ? 'email first' : econ.channel === 'phone' ? 'phone only' : 'no usable contact'}
+            attempt · best channel: {best?.label ?? 'none yet'}{best ? ` (${best.value})` : ''}
           </p>
         </div>
         <div className="row" style={{ alignItems: 'flex-start' }}>
@@ -92,9 +97,19 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
             Call {lead.phone}
           </a>
         ) : null}
-        {lead.email ? (
+        {lead.email && lead.emailStatus === 'verified' ? (
           <a className="btn" href={`mailto:${lead.email}`}>
             Email
+          </a>
+        ) : null}
+        {lead.contactForm?.url ? (
+          <a className="btn" href={lead.contactForm.url} target="_blank" rel="noreferrer">
+            Contact form
+          </a>
+        ) : null}
+        {lead.socialPage?.url ? (
+          <a className="btn" href={lead.socialPage.url} target="_blank" rel="noreferrer">
+            {lead.socialPage.platform}
           </a>
         ) : null}
         <button className="btn" onClick={() => setBuilding(lead)}>
@@ -117,7 +132,13 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
           <div className="card tight stack-sm">
             <Fact label="Website" value={`${websiteLabel(lead)}${lead.website.url ? ` — ${lead.website.url}` : ''}`} source={siteSource} />
             <Fact label="Phone" value={lead.phone ?? 'none found'} source={contactSource} />
-            <Fact label="Email" value={lead.email ?? (lead.enrichment?.noEmailFound ? 'no email found' : 'not found yet')} source={contactSource} />
+            <Fact
+              label="Email"
+              value={`${lead.email ?? 'no email found'}${lead.email ? ` · ${lead.emailStatus ?? 'unverified'} — ${emailNote(lead)}` : ` — ${emailNote(lead)}`}`}
+              source={lead.emailSource ?? contactSource}
+            />
+            <Fact label="Contact form" value={lead.contactForm?.url ?? 'no form found'} source={lead.contactForm?.url ?? contactSource} />
+            <Fact label="Social page" value={lead.socialPage ? `${lead.socialPage.platform} — ${lead.socialPage.url}` : 'none found'} source={lead.socialPage?.url ?? contactSource} />
             <Fact label="Address" value={lead.address ?? 'not in the source'} source={contactSource} />
             <Fact label="Hours" value={lead.hoursListed === true ? lead.enrichment?.hours ?? 'listed on the site' : 'not in the source'} source={contactSource} />
             <Fact
@@ -257,6 +278,74 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
             <CopyButton text={[script.opening, ...script.questions.map((q, i) => `${i + 1}. ${q}`), script.priceLine, ...script.objections.map((o) => `“${o.q}” — ${o.a}`), script.close].join('\n\n')} label="Copy full script" small={false} />
           </div>
 
+          <div className="section-label">Channels, best first</div>
+          <div className="card tight stack-sm">
+            {channels.length ? (
+              channels.map((c) => (
+                <div key={c.channel} className="channel-row">
+                  <div className="row spread">
+                    <span>
+                      {c.channel === best?.channel ? <span className="chip ok">Best</span> : <span className="chip">{c.label}</span>}{' '}
+                      <span className="mono small">{c.value}</span>
+                    </span>
+                    {c.channel === 'form' ? (
+                      <a className="btn sm" href={c.value} target="_blank" rel="noreferrer">
+                        Open form
+                      </a>
+                    ) : c.channel === 'social' ? (
+                      <a className="btn sm" href={c.value} target="_blank" rel="noreferrer">
+                        Open page
+                      </a>
+                    ) : c.channel === 'call' ? (
+                      <a className="btn sm" href={`tel:${c.value}`}>
+                        Call
+                      </a>
+                    ) : (
+                      <a className="btn sm" href={`mailto:${c.value}`}>
+                        Email
+                      </a>
+                    )}
+                  </div>
+                  <div className="signal-why">{c.reason}</div>
+                </div>
+              ))
+            ) : (
+              <span className="small muted">No usable channel yet. Run enrichment, or call the listed number.</span>
+            )}
+            {lead.contactForm?.url ? (
+              <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                <div className="row spread">
+                  <b className="small">Form message, ready to paste</b>
+                  <CopyButton text={formMessage} label="Copy message" />
+                </div>
+                <pre className="script" style={{ marginTop: 8 }}>{formMessage}</pre>
+                <div className="row tight" style={{ marginTop: 8 }}>
+                  <button className="btn sm" onClick={() => addFormLog(lead.id, { at: new Date().toISOString(), channel: 'form', note: 'Form message sent by hand' })}>
+                    Mark form sent
+                  </button>
+                  <span className="small muted">No automatic form submission. The log keeps the time.</span>
+                </div>
+              </div>
+            ) : null}
+            {lead.socialPage?.url ? (
+              <div className="row tight">
+                <button className="btn sm" onClick={() => addFormLog(lead.id, { at: new Date().toISOString(), channel: 'social', note: `Message sent on ${lead.socialPage!.platform}` })}>
+                  Mark {lead.socialPage.platform} message sent
+                </button>
+              </div>
+            ) : null}
+            {formLog.length ? (
+              <div className="small muted">
+                Manual sends:{' '}
+                {formLog.map((f, i) => (
+                  <span key={`${f.at}-${i}`}>
+                    {f.channel} · {fmtDateTime(f.at)}{i < formLog.length - 1 ? '; ' : ''}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
           <div className="section-label">Email history</div>
           <div className="card tight stack-sm">
             {sent.length ? (
@@ -272,7 +361,7 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
             )}
             {sent.length ? <span className="small muted">{emailsDueLabel(lead)}. Sends used: {sent.length} of 2.</span> : null}
             <div className="small">
-              <b>Reply:</b> {lead.repliedAt ? `yes, ${fmtDateTime(lead.repliedAt)}` : lead.email ? (lead.enrichment?.noEmailFound ? 'no email address found' : 'no reply recorded') : 'cannot email without an address'}
+              <b>Reply:</b> {lead.repliedAt ? `yes, ${fmtDateTime(lead.repliedAt)}` : lead.emailStatus === 'verified' ? 'no reply recorded' : 'no verified email, so no email was sent'}
             </div>
             {lead.bouncedAt ? <div className="small" style={{ color: 'var(--bad)' }}>Bounced {fmtDateTime(lead.bouncedAt)}. No more email.</div> : null}
           </div>
