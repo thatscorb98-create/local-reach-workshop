@@ -147,6 +147,32 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Stage 3 columns. These statements are safe on an existing table: run the
+-- whole file again after an upgrade.
+-- ---------------------------------------------------------------------------
+alter table public.leads add column if not exists country text;
+alter table public.leads add column if not exists country_code text;
+alter table public.leads add column if not exists currency text;
+alter table public.leads add column if not exists opened_at text;
+alter table public.leads add column if not exists pages jsonb not null default '[]'::jsonb;
+alter table public.leads add column if not exists enrichment jsonb;
+alter table public.leads add column if not exists no_email_found boolean not null default false;
+
+alter table public.emails add column if not exists tokens int not null default 0;
+alter table public.emails add column if not exists cost_cents int not null default 0;
+alter table public.emails add column if not exists offer_id text;
+alter table public.emails add column if not exists variant int not null default 0;
+alter table public.emails add column if not exists subject_style text;
+alter table public.emails add column if not exists opening_style text;
+alter table public.emails add column if not exists category text;
+alter table public.emails add column if not exists country text;
+alter table public.emails add column if not exists outcome text;
+
+alter table public.calls add column if not exists next_step text;
+
+create index if not exists leads_country_idx on public.leads (country_code);
+
 -- Keep updated_at current on leads.
 create or replace function public.touch_updated_at()
 returns trigger
