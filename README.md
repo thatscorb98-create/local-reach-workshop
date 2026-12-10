@@ -1,12 +1,11 @@
 # Local Reach Workshop — daily lead desk
 
-A lead desk for Corbin Sullivan at Local Reach Workshop. It sells to **United
-States businesses only**, in US dollars. It finds real local businesses with a
-keyless provider layer (DuckDuckGo, then Tavily only when a key is set, then
-Bing), tops the day up from two open map sources (Overpass and Photon), enriches
-each business from its own website, scores it, ranks the day by expected profit,
-sends one checked email through AgentMail, follows up once, runs a fixed 20-call
-sheet, and keeps a profile for every lead.
+A lead desk for Corbin Sullivan at Local Reach Workshop. It finds real local
+businesses worldwide with DuckDuckGo (no key), Tavily when a key is set, or Bing,
+enriches them from their own websites, scores
+them, ranks the day by expected profit, sends one checked email each through
+AgentMail, follows up once, runs a fixed 20-call sheet, and keeps a profile for
+every lead.
 
 There is **no sample data**. If nothing is loaded the pages say "No leads loaded
 yet" and show how to load real leads. The app never falls back to invented rows.
@@ -18,10 +17,9 @@ yet" and show how to load real leads. The app never falls back to invented rows.
 | `npm install` | install dependencies |
 | `npm run dev` | site at http://localhost:3001 |
 | `npm run build` | typecheck, run the rule test, build `dist/` |
-| `npm run find:leads` | search layer (ddg → tavily → bing) + Overpass + Photon → real-business filter → leads file / Supabase |
+| `npm run find:leads` | search provider layer (ddg → tavily → bing) → real-business filter → leads file / Supabase |
 | `npm run enrich` | read each lead's own website for email, phone, hours, site health |
 | `npm run send:batch` | warm-up-limited batch: top profit, strict check, delay, send log, follow-up |
-| `npm run test:mail` | one real test message through the sender (`-- --to you@example.com`), never to a lead |
 | `npm run daily` | find → enrich → send (the cron entry point) |
 | `npm run learn` | weekly: promote the best bucket after 30 sends, log before/after |
 | `npm run sync:inbox` | replies, bounces and opt-outs from AgentMail |
@@ -37,18 +35,19 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 
 | Variable | Used by | Purpose |
 | --- | --- | --- |
+| `TAVILY_API_KEY` | `find:leads` | optional second search provider; ddg and bing need no key |
 | `AGENTMAIL_API_KEY` | sender | AgentMail API key |
 | `AGENTMAIL_INBOX_ID` | sender | inbox address AgentMail sends from |
 | `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME` / `MAIL_REPLY_TO` | sender | visible from and reply-to |
 | `RESEND_API_KEY` | sender | fallback when AgentMail is not set |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | sender | second fallback |
-| `TAVILY_API_KEY` | `find:leads` | optional search provider; ddg, bing and the map sources need no key |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | scripts | server-side reads and writes |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | browser build | read-only leads (`VITE_` prefix also works) |
 | `BATCH_LIMIT` / `BATCH_DELAY_SECONDS` | `send:batch` | optional overrides |
 
-No key is needed to build, open the site, or find leads. Supabase is optional;
-without it the scripts use `public/data/leads.json` and `data/send-log.jsonl`.
+No key is needed to build, open the site, or find leads. Sending needs its own
+keys; Tavily is an optional second search provider. Supabase is optional; without it the scripts use `public/data/leads.json`
+and `data/send-log.jsonl`.
 
 ## 1. Find real leads
 
@@ -58,25 +57,10 @@ npm run find:leads -- --dry-run     # show the day's searches, no network
 npm run find:leads -- --limit 12
 ```
 
-**United States only.** `config/leads.json` lists one market with the states in
-priority order: Ohio first (Cleveland and its suburbs, then the other Ohio
-cities), then the Great Lakes states, then the rest. The day plan asks for **20
-new US leads**, uses four query patterns per city (city and state, city, "near",
-"near me") and never searches the same city twice in one run. Countries where
-cold email needs prior consent stay on the denylist and are never searched.
-
-When search comes up short the finder tops up from two open map sources, both
-keyless:
-
-- **Overpass** (OpenStreetMap): several endpoints are tried in order; a 502, a
-  504, a timeout or an empty answer moves to the next one, and the first is
-  retried after a wait. Each city is cut into a 3 by 3 grid of small boxes, and
-  every box answer is cached in `data/osm-cache/`, so a repeat run never asks
-  for the same box again.
-- **Photon** (open map search): a plain GET per search term inside the city box.
-  Each feature carries its town name, so the same city check applies; the phone
-  and website are then read once from the public OpenStreetMap API and cached in
-  `data/osm-tag-cache/`.
+Markets rotate by day from `config/leads.json`: United States (Ohio first, then
+the rest), Canada, United Kingdom, Ireland, Australia and New Zealand. Three
+markets a day, 30 searches, English-first. Countries where cold email needs
+prior consent are on the denylist in `config/rules.json` and are never searched.
 
 A result becomes a lead only when it is clearly one business:
 
@@ -86,18 +70,12 @@ A result becomes a lead only when it is clearly one business:
 - the business is not a national chain or a franchise with more than five
   locations;
 - the URL is not a directory or aggregator host, and the page is not lead-gen;
-- it has its own domain, its own listing page, or a phone;
-- for map records, the town on the record matches the market town.
+- it has its own domain, its own listing page, or a phone.
 
-Every lead keeps its source URLs and `fetchedAt`, and a map or directory lead
-keeps the map page it came from. Unknown fields stay empty. A map record with no
-website keeps **website unknown**; it never says "no website". No phone, email,
-rating or review count is ever invented. Dedupe is hard on name + city, own
-domain and phone. Re-running merges facts and never touches outreach state.
-
-If a run still cannot reach 20, it prints one line with the reason (for example
-"102 search results named another city; map boxes failed") and keeps what it
-found. It never fills the gap with a made-up lead.
+Every lead keeps its source URLs and `fetchedAt`. Unknown fields stay empty. No
+phone, email, rating or review count is ever invented. Dedupe is hard on name +
+city, own domain and phone. Re-running merges facts and never touches outreach
+state.
 
 News and launch titles ("… opens", "… launches", "now open") are not leads.
 The named business and the article URL go to `data/signals.json`, and the next
@@ -134,9 +112,9 @@ For each lead with its own site, the enricher:
 
 Channels rank call 100 → form 90 → email 80 → social 60 (in
 `config/rules.json`). The best one shows on the card and the profile, and the
-day's plan fills each lead's best channel and prints counts ("20 call, 11 form,
-4 email, 3 social"). The profile has a short form message to copy, links to the
-form and social page, and a manual send log. Nothing is submitted automatically.
+day's plan fills each lead's best channel and prints counts ("4 form, 3 call,
+2 email"). The profile has a short form message to copy, links to the form and
+social page, and a manual send log. Nothing is submitted automatically.
 
 When a lead has no email, no form and a site that was read, the copy says: "I
 could not find an email address on your site. That is one of the things I fix."
@@ -153,15 +131,11 @@ The sender interface tries **AgentMail** first (key and inbox present), then
 ```bash
 npm run send:batch
 npm run send:batch -- --dry-run
-npm run test:mail -- --to thatscorb98@gmail.com   # one real test message
 ```
 
 Each run takes the top leads by expected profit, checks every draft with the
 strict check, sends one at a time with a delay, and writes the send log. A send
 marks a lead contacted only when the provider returned success.
-
-`npm run test:mail` sends one plain test message to the owner's own address. It
-refuses any address that appears on a lead.
 
 Follow-ups: one, 4 days after the first email with no reply. Never a third email.
 Replied, bounced, opted-out and do-not-contact leads never enter a batch.
@@ -182,9 +156,24 @@ South Euclid, OH 44121.
 The copy offers one thing at one price — the $349 website is the door price —
 then the monthly option as the next step, with a three month minimum. A draft
 with a second offer price, or a monthly service without the minimum, fails the
-strict check. One demo link can be added from `config/rules.json` → `demoSite`;
-it is off while `placeholder` is true, it needs a fitting category, and it is
-never called the lead's site.
+strict check.
+
+Each trade group has one demo in `config/rules.json` →
+`demoSites.groups`. All eight groups have one:
+
+| Group | Trades | Demo |
+| --- | --- | --- |
+| food | restaurants, cafes, bakeries | https://sparrow-and-salt-spec-build-blsyq5.freebuff.site |
+| personal | salons, barbers, nail bars | https://halcyon-hair-studio-spec-build-caa49p.freebuff.site |
+| health | dentists, clinics, physio | https://brightwater-dental-spec-build-czrf3m.freebuff.site |
+| pet | pet care, groomers, vets | https://four-paws-claws-spec-build-zp9xuk.freebuff.site |
+| fitness | gyms, martial arts, boxing | https://foundry-strength-spec-build-luo9ci.freebuff.site |
+| auto | auto repair, tyres | https://ridgewood-auto-tire-spec-build-i300dy.freebuff.site |
+| home | plumbing, HVAC, home services | https://fleet-street-plumbing-spec-build-3ikfi3.freebuff.site |
+| retail | shops, hardware, florists | https://voss-hardware-spec-build-gvmmz6.freebuff.site |
+
+A lead gets the demo of its own group only, never another group's. All demos
+are off while `placeholder` is true, and a demo is never called the lead's site.
 
 Replies: `npm run sync:inbox` saves each reply on the lead, flags a price or a
 call ask, and drafts a short answer in Corbin's voice. It sends nothing. The
@@ -194,12 +183,7 @@ profile shows the draft with a copy button.
 
 The Calls page holds **20 maximum, never 21**. A lead enters with a phone and a
 score of 80 or more. If fewer than 20 qualify, leads with 65–79 and a phone fill
-the places, best first, and the page says the sheet is short. Leads with a phone
-and a score of 50–64 wait on the Queue page.
-
-A map lead with a phone and no website scores 52 (`config/scoring.json`), so it
-reaches that queue. The website weight is 36 of 100 for that reason, and a record
-with no website counts 0.8 of a full gap.
+the places, best first, and the page says the sheet is short.
 
 Only two things change a slot:
 
@@ -253,13 +237,12 @@ RLS is on everywhere; the anon key has SELECT only. No key is committed.
 
 ## 8. One place for the rules
 
-- `config/rules.json`: lead quality, call sheet (20 slots, queue at 50), search
-  providers, enrichment, economics, markets, learning, sender limits.
+- `config/rules.json`: lead quality, call sheet, enrichment, economics, markets,
+  learning, sender limits.
 - `config/limits.json`: daily caps and the warm-up ramp.
-- `config/leads.json`: the US market, Ohio first, cities, categories, search
-  patterns, directory hosts, 20 leads a day.
+- `config/leads.json`: markets, cities, categories, search phrases, directory hosts.
 - `config/scoring.json`: score weights, bands, thresholds.
-- `config/offers.json`: offers, prices in USD, floor percentage.
+- `config/offers.json`: offers, prices in six currencies, floor percentage.
 - `config/email.json`: sender, opt-out, templates, strict check, follow-up wait.
 
 The app validates the config on start. If two values conflict, it stops and
@@ -267,9 +250,8 @@ prints both settings (name and value) instead of guessing. The same check runs
 in the scripts and in `npm run build` through `scripts/rules-test.ts`, which
 pushes one lead through every rule and asserts the outcome.
 
-**Every price is in US dollars.** An email draft that names any other currency
-is held by the strict check, and the build fails if a template or a draft
-carries one.
+Prices are in the lead's own currency: USD, CAD, GBP, EUR, AUD, NZD. An email
+draft must contain the local price label or the strict check holds it.
 
 ## 9. Cron
 
@@ -317,7 +299,7 @@ source reads 0 and the notes say which source is missing. No number is guessed.
 
 - One email per business, two at most, second only after four days with no reply.
 - Say something true from the listing or the page.
-- Name one price, in US dollars, once. No hype, no deadlines.
+- Name one price, in the local currency. No hype, no deadlines.
 - One ask: a short call.
 - Keep the opt-out line exact. A stop request means do not contact, forever.
 - US commercial email asks for a physical postal address. Add yours to the
