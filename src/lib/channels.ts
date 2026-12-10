@@ -67,7 +67,7 @@ function blockedDomain(host: string): boolean {
 }
 
 // An email is trusted only when it can belong to this business. The page that
-// held it must be on the business's own site. Personal mailboxes are accepted
+// held it must be on the business own site. Personal mailboxes are accepted
 // only from that same site. Directory, booking, review and web-design domains
 // are always rejected.
 export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'website'>, sourceUrl: string): EmailInfo {
@@ -79,14 +79,14 @@ export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'web
 
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return { ...base, reason: 'Not a valid address.' };
   if (!site) return { ...base, reason: 'The lead has no own website to check against.' };
-  if (source !== site) return { ...base, reason: 'The page is not on the business's own site.' };
+  if (source !== site) return { ...base, reason: 'The page is not on the own site of this business.' };
   if (blockedDomain(emailDomain)) return { ...base, reason: `Email domain ${emailDomain} belongs to a directory, booking site or web builder.` };
   if (personalHints.some((h) => emailDomain.includes(h))) {
     const local = email.split('@')[0] ?? '';
     if (rulesConfig.enrichment.ignoreEmailsLocal.includes(local) || leadsConfig.directoryHosts.some((d) => local === d)) {
       return { ...base, reason: 'A generic address on a personal mail domain.' };
     }
-    return { ...base, status: 'verified', reason: 'Personal mailbox found on the business's own site.' };
+    return { ...base, status: 'verified', reason: 'Personal mailbox found on the site of this business.' };
   }
   if (registrableDomain(emailDomain) === site) {
     return { ...base, status: 'verified', reason: 'Email domain matches the business website.' };
@@ -137,7 +137,7 @@ export function rankChannels(lead: Lead): ChannelOption[] {
       channel: 'email',
       label: 'Email',
       value: lead.email,
-      reason: lead.emailReason ?? 'Verified address on the business's own site.',
+      reason: lead.emailReason ?? 'Verified address on the site of the business.',
       score: channelOrder.email,
     });
   }
@@ -178,7 +178,7 @@ export function noEmailHook(lead: Lead): string {
 }
 
 // One link, only when the owner has set a real demo (not the placeholder) and
-// the lead's category is on the list. It never calls the demo "your site".
+// the lead category is on the list. It never calls the demo "your site".
 export function demoSentence(lead: Lead): string {
   const demo = rulesConfig.demoSite;
   if (!demo || demo.placeholder) return '';
@@ -195,6 +195,7 @@ export function demoSentence(lead: Lead): string {
 // The monthly option is the next step, never a list. Any monthly service names
 // the three month minimum.
 export function monthlySentence(offer: OfferDecision, lead: Lead): string {
+  void lead;
   const money = rulesConfig.moneyModel;
   const words = money.minMonthsWords;
   if (offer.id === money.monthlyOffer) return `This is a monthly service, with a ${words} month minimum.`;
@@ -258,7 +259,7 @@ export interface PlanOptions {
   preferred?: (lead: Lead) => Channel | null;
 }
 
-// The day's plan. Each lead takes the best channel it really has. The call
+// The day plan. Each lead takes the best channel it really has. The call
 // channel stops at the fixed call sheet (20), and a lead whose best channel is
 // full spills to its next channel, so the plan always says what the batch will
 // do. The email count in the plan is exactly the email queue.
