@@ -1,8 +1,35 @@
 # Progress
 
-Updated: stage 10, 2026-12-10.
+Updated: stage 11, 2026-12-10.
 
-## Stage 10 (this round)
+## Stage 11 (this round)
+
+- **The full desk wears the new design.** The dashboard now has its own wide
+  area at `#/app/leads`, `#/app/sheet`, `#/app/emails` and `#/app/scoring`.
+  "Open the desk" on Today goes to `#/app/leads`, and the bottom bar lists all
+  four, so nothing in the dashboard reaches the old pages any more.
+- **One frame.** `src/dash/Desk.tsx` gives every desk page the same title
+  block, a rail of desk sections (a row of pills on a phone, a sticky column
+  from 900 px) and the panel column. The panels use the same glass, radius,
+  spacing and type scale as Today. `src/dash/desk.css` adds only that frame.
+- **Real rows only.** Leads: business, score, trade, area, status and website
+  state, best score first. Call sheet: today's queue in order with the phone,
+  the area, the reason and the first line from the call script. Emails: the
+  send log with the business, the subject, the status and the date; the
+  business comes from `lrw_leads` by `lead_id`, and the read falls back to the
+  older columns when a project's table does not have them, so the Today
+  numbers cannot break. Scoring: weights and bands from
+  `config/scoring.json`, floors from `config/rules.json`, all read at load.
+- **Read only.** The desk shows the tables and writes nothing new. The owner
+  sign-in gate and the signed-out banner are unchanged, and no phone number or
+  address sits in `public/data`.
+- **The old pages stay on disk** (`src/pages/*`) for reference, but no link in
+  the dashboard points at them.
+- **Rule test group 41** renders all four screens from a data object and checks
+  the routes, the lead rows, the sheet line, the email rows, and every band and
+  weight from the config.
+
+## Stage 10
 
 - **The call list tops itself up.** `npm run topup:leads` counts the callable
   pool: leads with a phone, status `new`, a score at or above the call sheet
