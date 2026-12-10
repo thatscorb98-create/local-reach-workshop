@@ -1,7 +1,7 @@
 // Real-business filter. A search result becomes a lead only when it is clearly
 // one business: a name and a place, plus its own domain, its own listing page
-// or a phone. Listicles, directories, chains, franchises, lead-gen pages and
-// generic page titles are rejected.
+// or a phone. Listicles, directories, chains, franchises and generic page titles
+// are rejected.
 import { leadsConfig, rulesConfig } from '../../src/lib/rules';
 
 export const quality = rulesConfig.leadQuality;
@@ -127,6 +127,12 @@ function placeFromTitle(title: string): string | null {
 // is a list, a guide, a page label or a location sentence.
 export function cleanName(title: string): string | null {
   const segment = String(title ?? '')
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
     .split(/\s+[|–—]\s+|\s+-\s+|·/)[0]
     .replace(/["“”]/g, '')
     .replace(/\s+/g, ' ')
