@@ -1,28 +1,121 @@
 // The few rules the phone dashboard needs about a lead: is it ready for a call,
 // what is the one reason to call, what do we pitch, and when did we last talk.
-import { scoreLead } from '../scoring';
-import type { Lead } from '../types';
-import { dashConfig } from './config';
-import type { CallRecord, DealRecord, ReplyRow } from './db';
+// The leads come from lrw_leads, which already carries a score and a reason.
+import { offersConfig, scoreLead } from '../scoring';
+import type { Lead, OfferDecision } from '../types';
+import { dashConfig, offerById } from './config';
+import type { CallRecord, DealRecord, LeadRow, ReplyRow } from './db';
 
-export interface Scored {
-  lead: Lead;
+export interface DashLead {
+  id: string;
+  business: string;
+  category: string;
+  neighborhood: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  websiteUrl?: string;
+  websiteStatus?: string;
   score: number;
   reason: string;
-  offer: ReturnType<typeof scoreLead>['bestOffer'];
+  status: string;
+  fetchedAt?: string;
+  offer: OfferDecision;
 }
 
-export function scored(lead: Lead): Scored {
-  const result = scoreLead(lead);
-  return { lead, score: result.score, reason: result.bestOffer.reason, offer: result.bestOffer };
+// The stored reason names the offer that fits, so the pitch on the phone
+// matches the line the owner reads. A reason with no rule falls back to the
+// scoring engine.
+function offerForReason(reason: string): OfferDecision | null {
+  const rule = offersConfig.rules.find((r) => r.reason === reason);
+  const def = rule ? offerById(rule.offer) : undefined;
+  if (!def) return null;
+  return {
+    id: def.id,
+    label: def.label,
+    price: def.price,
+    priceLabel: def.priceLabel,
+    priceNote: def.priceNote,
+    reason,
+    currency: 'USD',
+    floor: Math.round(def.price * ((offersConfig as unknown as { pricing?: { floorPct?: number } }).pricing?.floorPct ?? 0.7)),
+  };
+}
+
+function asLead(row: LeadRow): Lead {
+  return {
+    id: row.id,
+    business: row.business,
+    category: row.category ?? '',
+    neighborhood: row.neighborhood ?? '',
+    address: row.address ?? undefined,
+    phone: row.phone ?? undefined,
+    email: row.email ?? undefined,
+    website: {
+      status: (row.website_status as Lead['website']['status']) ?? 'unknown',
+      url: row.website_url ?? undefined,
+    },
+    google: {},
+    social: { platforms: [], lastPostDays: null, known: false },
+    branding: {},
+    sources: [],
+    fetchedAt: row.fetched_at ?? new Date().toISOString(),
+    source: 'supabase',
+    status: 'new',
+    followUps: 0,
+    notes: [],
+    builds: [],
+  } as Lead;
+}
+
+export function dashLead(row: LeadRow): DashLead {
+  const computed = scoreLead(asLead(row));
+  const stored = typeof row.score === 'number' && Number.isFinite(row.score) ? row.score : null;
+  const reason = (row.reason ?? '').trim() || computed.bestOffer.reason;
+  return {
+    id: row.id,
+    business: row.business,
+    category: row.category ?? '',
+    neighborhood: row.neighborhood ?? '',
+    address: row.address ?? undefined,
+    phone: row.phone ?? undefined,
+    email: row.email ?? undefined,
+    websiteUrl: row.website_url ?? undefined,
+    websiteStatus: row.website_status ?? undefined,
+    score: stored ?? computed.score,
+    reason,
+    status: row.status ?? 'new',
+    fetchedAt: row.fetched_at ?? undefined,
+    offer: offerForReason(reason) ?? computed.bestOffer,
+  };
+}
+
+// The local leads file has no stored score or reason, so the same engine that
+// scores the desk fills them in for a read-only preview.
+export function dashLeadFromLead(lead: Lead): DashLead {
+  const computed = scoreLead(lead);
+  return {
+    id: lead.id,
+    business: lead.business,
+    category: lead.category,
+    neighborhood: lead.neighborhood,
+    address: lead.address,
+    phone: lead.phone,
+    email: lead.email,
+    websiteUrl: lead.website.url,
+    websiteStatus: lead.website.status,
+    score: computed.score,
+    reason: computed.bestOffer.reason,
+    status: lead.status,
+    fetchedAt: lead.fetchedAt,
+    offer: computed.bestOffer,
+  };
 }
 
 // A lead is ready to call when it has a phone, still needs work, clears the
-// owner's call gate, and nothing has closed it.
-export function callReady(leads: Lead[], calls: CallRecord[], deals: DealRecord[]): Scored[] {
-  const closed = new Set(
-    dashConfig.callOutcomes.filter((o) => o.close).map((o) => o.id),
-  );
+// owner's call floor, and nothing has closed it.
+export function callReady(leads: DashLead[], calls: CallRecord[], deals: DealRecord[]): DashLead[] {
+  const closed = new Set(dashConfig.callOutcomes.filter((o) => o.close).map((o) => o.id));
   const closedLeads = new Set<string>();
   for (const call of calls) if (closed.has(call.outcome) && call.lead_id) closedLeads.add(call.lead_id);
   for (const deal of deals) if (deal.stage === 'won' || deal.stage === 'lost') if (deal.lead_id) closedLeads.add(deal.lead_id);
@@ -31,29 +124,27 @@ export function callReady(leads: Lead[], calls: CallRecord[], deals: DealRecord[
     .filter(
       (lead) =>
         Boolean(lead.phone && lead.phone.trim()) &&
-        !lead.doNotContact &&
         lead.status !== 'opted_out' &&
         lead.status !== 'replied' &&
         lead.status !== 'bounced' &&
         !closedLeads.has(lead.id),
     )
-    .map(scored)
-    .filter((row) => row.score >= dashConfig.calls.minScore)
+    .filter((lead) => lead.score >= dashConfig.calls.minScore)
     .sort((a, b) => b.score - a.score)
     .slice(0, dashConfig.calls.perDay);
 }
 
 // The call queue is the ready list minus the leads already called today, so a
 // finished call drops out of the queue by itself.
-export function callQueue(leads: Lead[], calls: CallRecord[], deals: DealRecord[], today = new Date()): Scored[] {
+export function callQueue(leads: DashLead[], calls: CallRecord[], deals: DealRecord[], today = new Date()): DashLead[] {
   const day = today.toLocaleDateString('en-CA');
   const calledToday = new Set(
     calls.filter((call) => new Date(call.at).toLocaleDateString('en-CA') === day && call.lead_id).map((call) => call.lead_id as string),
   );
-  return callReady(leads, calls, deals).filter((row) => !calledToday.has(row.lead.id));
+  return callReady(leads, calls, deals).filter((lead) => !calledToday.has(lead.id));
 }
 
-export function lastContact(lead: Lead, calls: CallRecord[], deals: DealRecord[]): { at: string; label: string } | null {
+export function lastContact(lead: DashLead, calls: CallRecord[], deals: DealRecord[]): { at: string; label: string } | null {
   const rows: { at: string; label: string }[] = [];
   for (const call of calls) {
     if (call.lead_id !== lead.id) continue;
@@ -65,16 +156,8 @@ export function lastContact(lead: Lead, calls: CallRecord[], deals: DealRecord[]
     const stage = dashConfig.dealStages.find((s) => s.id === deal.stage)?.label ?? deal.stage;
     rows.push({ at: deal.at, label: `Deal ${stage.toLowerCase()}` });
   }
-  if (lead.lastSentAt) rows.push({ at: lead.lastSentAt, label: 'Email sent' });
-  else if (lead.contactedAt) rows.push({ at: lead.contactedAt, label: 'First contact' });
   rows.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   return rows[0] ?? null;
-}
-
-// Replies from the table, newest first, plus a plain preview when the stored
-// row has none.
-export function replyRows(rows: ReplyRow[]): ReplyRow[] {
-  return [...rows].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
 export function previewOf(row: ReplyRow, max = 120): string {
@@ -86,22 +169,20 @@ export function previewOf(row: ReplyRow, max = 120): string {
 export function moneyTotals(deals: DealRecord[]): { quoted: number; won: number; lost: number } {
   const totals = { quoted: 0, won: 0, lost: 0 };
   for (const deal of deals) {
-    const amount = Number(deal.amount) || 0;
-    if (deal.stage === 'won') totals.won += amount;
-    else if (deal.stage === 'lost') totals.lost += amount;
-    else totals.quoted += amount;
+    const cents = Number(deal.amount_cents) || 0;
+    if (deal.stage === 'won') totals.won += cents;
+    else if (deal.stage === 'lost') totals.lost += cents;
+    else totals.quoted += cents;
   }
   return totals;
 }
 
-export function dayKey(iso: string): string {
-  return iso.slice(0, 10);
+export function dollarsToCents(input: string): number | null {
+  const value = Number(String(input).replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.round(value * 100);
 }
 
-export function startOfWeek(now = new Date()): Date {
-  const start = new Date(now);
-  const day = (start.getDay() - dashConfig.calendar.weekStartsOn + 7) % 7;
-  start.setDate(start.getDate() - day);
-  start.setHours(0, 0, 0, 0);
-  return start;
+export function centsToDollars(cents: number): number {
+  return Math.round(Number(cents) || 0) / 100;
 }
