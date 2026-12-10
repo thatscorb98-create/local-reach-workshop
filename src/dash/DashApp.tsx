@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import './dash.css';
 import './theme.css';
+import './desk.css';
 import { activeSession, dashConfigured, loadSession, signOut, type Session } from '../lib/dash/auth';
 import { dashConfig } from '../lib/dash/config';
 import { useDashData } from './useDashData';
@@ -11,14 +12,12 @@ import { LeadView } from './LeadView';
 import { Replies } from './Replies';
 import { Deals } from './Deals';
 import { Sent } from './Sent';
+import { DeskLeads } from './DeskLeads';
+import { DeskSheet } from './DeskSheet';
+import { DeskEmails } from './DeskEmails';
+import { DeskScoring } from './DeskScoring';
+import { dashNav } from './nav';
 import { CommandBar } from './CommandBar';
-
-const nav = [
-  { path: '/app/today', label: 'Today', view: 'today' },
-  { path: '/app/calls', label: 'Calls', view: 'calls' },
-  { path: '/app/replies', label: 'Replies', view: 'replies' },
-  { path: '/app/deals', label: 'Money', view: 'deals' },
-];
 
 const OWNER = dashConfig.signIn.email.toLowerCase();
 
@@ -111,12 +110,16 @@ export function DashApp({ rest, linkError }: { rest: string[]; linkError?: strin
       {view === 'replies' ? <Replies data={data} /> : null}
       {view === 'deals' ? <Deals data={data} /> : null}
       {view === 'sent' ? <Sent range={rest[1] === 'week' ? 'week' : 'today'} data={data} /> : null}
+      {view === 'leads' ? <DeskLeads data={data} /> : null}
+      {view === 'sheet' ? <DeskSheet data={data} /> : null}
+      {view === 'emails' ? <DeskEmails data={data} /> : null}
+      {view === 'scoring' ? <DeskScoring /> : null}
 
       <CommandBar data={data} />
 
       <nav className="dash-nav" aria-label="Sections">
         <div className="dash-nav-inner">
-          {nav.map((item) => (
+          {dashNav.map((item) => (
             <a key={item.path} href={`#${item.path}`} aria-current={view === item.view || (view === 'lead' && item.view === 'calls') ? 'page' : undefined}>
               {item.label}
             </a>
