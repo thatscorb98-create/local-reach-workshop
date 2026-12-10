@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import './dash.css';
+import './theme.css';
 import { activeSession, dashConfigured, loadSession, signOut, type Session } from '../lib/dash/auth';
 import { dashConfig } from '../lib/dash/config';
 import { useDashData } from './useDashData';
