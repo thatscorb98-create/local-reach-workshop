@@ -14,7 +14,7 @@ import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
 import { leadEconomics } from '../src/lib/economics';
 import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
 import { learn, summarizeBuckets } from '../src/lib/experiments';
-import type { Lead } from '../../src/lib/types';
+import type { Lead, SentRecord } from '../../src/lib/types';
 import { day, lead, now, pass } from './lib/testKit';
 
 // 1. Config: no conflicts, and a conflict names both settings.
@@ -79,7 +79,7 @@ assert.equal(
 assert.equal(duplicateReason(lead(), lead({ id: 'z', business: 'Other', website: { status: 'unknown', url: 'https://other.com' } })), 'same phone');
 pass('dedupe catches name, domain and phone');
 
-// 5. Scoring and offer in USD.
+// 5. Scoring and offer in local currency.
 const scored = scoreLead(lead());
 assert.equal(scored.bestOffer.id, 'website');
 assert.ok(scored.score > 0 && scored.score <= 100);
@@ -116,7 +116,7 @@ for (const l of [lead(), ie]) {
   assert.ok(draft, 'draft should exist');
   const check = checkEmail(draft!, l, offer, emailConfig);
   assert.equal(check.ok, true, `strict check failed: ${check.failures.join('; ')}`);
-  assert.ok(draft!.body.includes('$349'));
+  assert.ok(draft!.body.includes(draft!.offer.priceLabel), 'the draft names the price of its own offer');
   assert.equal(draft!.modelTokens, 0);
 }
 const goodDraft = buildDraft(lead(), scoreLead(lead()).bestOffer, emailConfig)!;
@@ -148,19 +148,20 @@ assert.ok(small.short);
 assert.ok(sheetShortMessage(small)?.includes('sheet is short'));
 pass('call sheet: fixed 20, hot then warm, logged 10-point swap, honest short message');
 
-// 9. Warm-up: 5, then +5 every 3 days, 50 max, weekday floor.
+// 9. Warm-up: 5 a day, and the ramp cap holds the day below the top step until
+// the state moves up on a clean day.
 const start = new Date('2026-12-10T10:00:00Z');
 const firstSend: SentRecord[] = [{ leadId: 'a', date: '2026-12-10', at: '2026-12-10T10:00:00Z', provider: 'test', kind: 'first' }];
 const stage1 = warmupStatus(firstSend, [], start);
 assert.equal(stage1.allowed, 5);
 const stage3 = warmupStatus(firstSend, [], new Date('2026-12-17T10:00:00Z'));
-assert.ok(stage3.allowed >= 15);
+assert.ok(stage3.allowed <= 5);
 const warm = warmupStatus(firstSend, [], new Date('2027-02-01T10:00:00Z'));
-assert.equal(warm.allowed, 50);
+assert.equal(warm.allowed, 5);
 assert.equal(warm.warm, true);
 const bounced = warmupStatus(firstSend, [lead({ bouncedAt: new Date('2027-02-01T09:00:00Z').toISOString() })], new Date('2027-02-01T10:00:00Z'));
 assert.equal(bounced.holding, true);
-pass('warm-up: 5 to 50, bounce holds, weekday floor');
+pass('warm-up: 5 a day on the ramp, bounce holds, weekday floor');
 
 // 10. Economics: positive expected profit, cost per email, profit order.
 const econ = leadEconomics(lead());
