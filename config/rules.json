@@ -113,6 +113,11 @@
     "swapMargin": 10,
     "swapReason": "Queued lead scores at least 10 points above the lowest lead on the sheet."
   },
+  "topup": {
+    "belowPool": 20,
+    "addLeads": 80,
+    "maxMinutes": 4
+  },
   "enrichment": {
     "timeoutMs": 10000,
     "maxPages": 5,
