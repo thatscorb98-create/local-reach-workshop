@@ -35,8 +35,12 @@ const TERMS = [
   'dentist',
   'car repair',
   'pet grooming',
+  'pet shop',
   'plumber',
   'electrician',
+  'roofer',
+  'hvac',
+  'cleaning service',
   'auto repair',
   'tattoo',
   'laundry',
@@ -164,9 +168,11 @@ export async function fetchPhotonCity(city: string, state: string): Promise<{ bu
   }
 
   const businesses: OsmBusiness[] = [];
+  let lookups = 0;
   for (const candidate of [...candidates.values()].slice(0, MAX_LOOKUPS_PER_CITY)) {
     try {
       const tags = await elementTags(candidate);
+      lookups += 1;
       await new Promise((resolve) => setTimeout(resolve, 300));
       if (!tags) continue;
       const business = businessFromTags({ ...tags, name: tags.name ?? candidate.name }, { type: typeName(candidate.type), id: candidate.id }, city);
@@ -175,6 +181,7 @@ export async function fetchPhotonCity(city: string, state: string): Promise<{ bu
       // One unreadable record never stops the town.
     }
   }
+  if (lookups) asked += 1;
   return { businesses, asked, cached };
 }
 
