@@ -36,6 +36,8 @@ const status = {
         : undefined,
 };
 
+// Independent guard for the rules this process can see. The full per-lead
+// check runs in the app and in scripts/run-batch.ts; this is the second lock.
 function guard(payload) {
   const failures = [];
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(payload.to ?? '')) failures.push('Bad recipient address.');
