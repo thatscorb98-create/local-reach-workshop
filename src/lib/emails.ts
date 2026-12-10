@@ -2,6 +2,10 @@ import type { EmailCheck, EmailConfig, EmailDraft, EmailTemplate, Lead, OfferDec
 import { offerDef } from './scoring';
 import { currencyForLead, priceFor, priceLabelFor } from './rules';
 import { demoSentence, monthlySentence, noEmailHook } from './channels';
+import { observationDetail, observationFor } from './observation';
+
+export { observationFor };
+export type { Observation } from './observation';
 
 // The writer is a template engine, not a language model: zero model tokens, zero
 // model cost. The field is stored per email so a later writer can report usage.
@@ -29,34 +33,9 @@ export function signature(cfg: EmailConfig): string {
 
 const known = (n: number | undefined | null): n is number => typeof n === 'number' && Number.isFinite(n);
 
-// Returns a sentence only when the lead's own data supports it. Otherwise null.
-export function observationFor(lead: Lead, manyUnanswered = 3): string | null {
-  const w = lead.website.status;
-  if (w === 'none') return `I could not find a website for ${lead.business} when I looked.`;
-  if (w === 'broken') return `The website link I found for ${lead.business} does not load.`;
-  if (w === 'not_mobile') return `Your website does not resize for a phone screen, so it is hard to read on a phone.`;
-  if (w === 'outdated') return `Your website looks out of date next to other ${lead.category} sites in ${lead.neighborhood}.`;
-  if (known(lead.google.unansweredReviews) && lead.google.unansweredReviews >= manyUnanswered) {
-    return `You have ${lead.google.unansweredReviews} Google reviews with no reply from you.`;
-  }
-  if (lead.social.known && !lead.social.platforms.length) return `I could not find an Instagram or Facebook page for ${lead.business}.`;
-  if (lead.social.known && lead.social.lastPostDays !== null && lead.social.lastPostDays > 90) {
-    return `Your last post on ${lead.social.platforms[0] ?? 'social media'} was ${lead.social.lastPostDays} days ago.`;
-  }
-  if (lead.branding.logo === false) return `Your Google listing has no logo I could find.`;
-  if (known(lead.branding.photos) && lead.branding.photos < 8) return `Your listing shows only ${lead.branding.photos} photos.`;
-  if (known(lead.google.rating) && lead.google.rating < 4) {
-    return `Your Google rating is ${lead.google.rating.toFixed(1)} from ${lead.google.reviews ?? 'a few'} reviews.`;
-  }
-  if (known(lead.google.reviews) && known(lead.google.categoryMedianReviews) && lead.google.reviews < lead.google.categoryMedianReviews) {
-    return `You have ${lead.google.reviews} Google reviews, fewer than most ${lead.category} businesses nearby.`;
-  }
-  if (known(lead.google.reviews)) {
-    const rating = known(lead.google.rating) ? ` at ${lead.google.rating.toFixed(1)} stars` : '';
-    return `Your listing shows ${lead.google.reviews} Google reviews${rating}.`;
-  }
-  return null;
-}
+// The observation comes from stored page facts, in the order set by
+// src/lib/observation.ts. The no-email hook is used once: either as the
+// observation or as the {{noEmail}} line, never both.
 
 interface CopyParts {
   observation: string;
@@ -121,14 +100,15 @@ export function buildDraft(
   variantIndex = 0,
   manyUnanswered = 3,
 ): EmailDraft | null {
-  const observation = observationFor(lead, manyUnanswered);
-  if (!observation) return null;
+  const obs = observationDetail(lead, manyUnanswered);
+  if (!obs) return null;
+  const observation = obs.text;
   const templates: EmailTemplate[] = cfg.templates[offer.id] ?? cfg.templates.website;
   const variant = ((variantIndex % templates.length) + templates.length) % templates.length;
   const template = templates[variant];
   const parts: CopyParts = {
     observation,
-    noEmail: noEmailHook(lead),
+    noEmail: obs.id === 'no-email' ? '' : noEmailHook(lead),
     monthly: monthlySentence(offer, lead),
     demo: demoSentence(lead),
   };
@@ -159,12 +139,13 @@ export function buildDraft(
 }
 
 export function buildFollowUpDraft(lead: Lead, offer: OfferDecision, cfg: EmailConfig, manyUnanswered = 3): EmailDraft | null {
-  const observation = observationFor(lead, manyUnanswered);
-  if (!observation) return null;
+  const obs = observationDetail(lead, manyUnanswered);
+  if (!obs) return null;
+  const observation = obs.text;
   const template = cfg.followUp;
   const parts: CopyParts = {
     observation,
-    noEmail: noEmailHook(lead),
+    noEmail: obs.id === 'no-email' ? '' : noEmailHook(lead),
     monthly: monthlySentence(offer, lead),
     demo: demoSentence(lead),
   };
