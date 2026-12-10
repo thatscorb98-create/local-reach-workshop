@@ -1,22 +1,26 @@
 #!/usr/bin/env node
-// Real lead finder: Nominatim -> one-business filter -> facts only ->
+// Real lead finder: web search -> one-business filter -> facts only ->
 // public/data/leads.json (or the Supabase leads table).
 //
 //   npm run find:leads
 //   npm run find:leads -- --dry-run     print the plan, no network call
-//   npm run find:leads -- --cities medina   one or more Ohio cities
+//   npm run find:leads -- --limit 12    fewer searches
+//   npm run find:leads -- --provider ddg  force one provider (debugging)
 //
-// Nominatim is the main source. The search layer, the directory pages and the
-// Overpass boxes answered a block to this machine, so they stay in config but
-// switched off (config/sources.json). Every request is serial and spaced.
+// Search goes through the provider layer in scripts/lib/search.ts: DuckDuckGo
+// first, Tavily only with a key, Bing as the last no-key fallback. No key is
+// needed to run. Every request is serial and spaced; a provider that blocks us
+// is dropped for the rest of the run.
 
 // Safe to re-run: leads merge by name + city, own domain and phone, and send
 // state is never touched. Markets rotate by day (config/leads.json), and every
 // quality rule lives in config/rules.json.
 import path from 'node:path';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
+import { writeJsonAtomic } from './lib/store.mjs';
+import { junkReason } from '../src/lib/junk';
 import { assertConfig, leadsConfig, rulesConfig } from '../src/lib/rules';
 import { isUsMarket } from '../src/lib/geo';
 import sourcesJson from '../config/sources.json';
@@ -66,14 +70,18 @@ async function loadSignals(): Promise<Signal[]> {
 }
 
 async function saveSignals(signals: Signal[]) {
-  await mkdir(path.dirname(signalsFile), { recursive: true });
-  await writeFile(signalsFile, `${JSON.stringify(signals, null, 2)}\n`, 'utf8');
+  await writeJsonAtomic(signalsFile, signals);
 }
 
 const flags = new Set(process.argv.slice(2));
 const dryRun = flags.has('--dry-run');
 const limitIdx = process.argv.indexOf('--limit');
 const limitOverride = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : null;
+// A run must finish inside the 5 minute cron limit. --max-queries caps the cities
+// and searches of one run, and each city is saved as it finishes, so a later run
+// continues where this one stopped.
+const maxQueriesIdx = process.argv.indexOf('--max-queries');
+const maxQueries = maxQueriesIdx >= 0 ? Number(process.argv[maxQueriesIdx + 1]) || 0 : 0;
 const providerIdx = process.argv.indexOf('--provider');
 const onlyProvider = providerIdx >= 0 ? (process.argv[providerIdx + 1] as SearchProvider) : undefined;
 // Which sources are on. Nominatim is the main source. The search layer and the
@@ -100,7 +108,8 @@ const onlyCities = (citiesIdx >= 0 ? (process.argv[citiesIdx + 1] ?? '') : '')
   .map((c) => c.trim().toLowerCase())
   .filter(Boolean);
 const now = new Date();
-const all = dayPlan(now, onlyTrades.length ? leadsConfig.maxQueriesPerRun * 4 : limitOverride ?? leadsConfig.maxQueriesPerRun);
+const budget = maxQueries || limitOverride || leadsConfig.maxQueriesPerRun;
+const all = dayPlan(now, onlyTrades.length ? leadsConfig.maxQueriesPerRun * 4 : budget);
 const planned = all
   .filter((p) => !onlyTrades.length || onlyTrades.includes(p.categoryId))
   .filter((p) => !onlyCities.length || onlyCities.includes(p.city.toLowerCase()))
@@ -109,7 +118,7 @@ const planned = all
 if (dryRun) {
   const countries = [...new Set(planned.map((p) => p.country))];
   const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
-  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.\n`);
+  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.${maxQueries ? ` Capped at ${maxQueries} queries for one run.` : ''}\n`);
   for (const p of planned) console.log(`  [${p.category}] ${p.query}`);
   console.log(`\nStorage: ${storageName()}. Output: ${leadsConfig.output}.`);
   console.log(`Quality rules: config/rules.json (list articles, directories, chains, franchises, lead-gen pages are rejected).`);
@@ -355,7 +364,6 @@ for (const { plan, signal } of runs) {
         rejected.set('not a US business', (rejected.get('not a US business') ?? 0) + 1);
         continue;
       }
-      facts++;
       const incoming: Lead = {
         id: `search-${slug(assessment.name)}-${slug(plan.city)}-${plan.marketCode.toLowerCase()}`,
         business: assessment.name,
@@ -393,6 +401,15 @@ for (const { plan, signal } of runs) {
       const opened = openedFor(`${title} ${content}`);
       if (opened) incoming.openedAt = opened;
 
+      // The junk gate at ingest: a category page, a directory site or a hospital
+      // never enters the store, so it can never reach the queue.
+      const junk = junkReason(incoming);
+      if (junk) {
+        rejected.set(`junk gate: ${junk}`, (rejected.get(`junk gate: ${junk}`) ?? 0) + 1);
+        continue;
+      }
+      facts++;
+
       const dupIndex = leads.findIndex((l) => duplicateReason(l, incoming) !== null);
       if (dupIndex >= 0) {
         leads[dupIndex] = mergeFacts(leads[dupIndex], incoming);
@@ -425,9 +442,9 @@ let shortLine = '';
 
 if (sourcesConfig.nominatim.enabled && !nominatimBlocked) {
   const groups = sourcesConfig.trades ?? [];
-  const citiesOhio = (sourcesConfig.nominatim.cities ?? []).filter(
-    (c) => !onlyCities.length || onlyCities.includes(c.toLowerCase()),
-  );
+  const citiesOhio = (sourcesConfig.nominatim.cities ?? [])
+    .filter((c) => !onlyCities.length || onlyCities.includes(c.toLowerCase()))
+    .slice(0, maxQueries || undefined);
   const day = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / 86_400_000);
   console.log(`\nNominatim pass: ${citiesOhio.length} Ohio cities, ${groups.length} trade groups, up to ${sourcesConfig.nominatim.pages} pages each.`);
   for (const [index, city] of citiesOhio.entries()) {
@@ -442,7 +459,9 @@ if (sourcesConfig.nominatim.enabled && !nominatimBlocked) {
     nominatimPages += run.pages;
     for (const [id, count] of Object.entries(run.byGroup)) byGroupTotals[id] = (byGroupTotals[id] ?? 0) + count;
     if (run.failed.length) nominatimFailures.push(...run.failed);
-    console.log(`  ${city}: +${run.added} (${run.asked} asked, ${run.cached} cached, ${run.pages} pages)`);
+    // Resumable: save after each city, so a kill only loses the city in flight.
+    await saveLeads(leads, new Date().toISOString());
+    console.log(`  ${city}: +${run.added} (${run.asked} asked, ${run.cached} cached, ${run.pages} pages) · saved`);
     if (run.failed.some((line) => /blocked this machine/.test(line))) {
       nominatimBlocked = run.failed.find((line) => /blocked this machine/.test(line)) ?? 'nominatim blocked';
     }
