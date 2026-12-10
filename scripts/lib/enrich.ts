@@ -1,5 +1,6 @@
 // Plain-fetch page reader for enrichment. No headless browser, no paid API.
-// One page plus /contact and /about at most. robots.txt is checked first.
+// The home page, then the contact and about pages the site links to. robots.txt
+// is checked before a page is read.
 import { rulesConfig } from '../../src/lib/rules';
 
 const e = rulesConfig.enrichment;
@@ -133,8 +134,9 @@ function validEmail(email: string): boolean {
   return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
 }
 
-// Decode Cloudflare's data-cfemail and plain "name [at] domain [dot] com" text.
-// This stays honest: the address must be printed on the business's own page.
+// Decode Cloudflare's data-cfemail and plain "name [at] domain [dot] com" text,
+// including the spoken form "name at domain dot com". This stays honest: the
+// address must be printed on the business's own page.
 function obfuscatedEmails(html: string, text: string): string[] {
   const out = new Set<string>();
   for (const m of html.matchAll(/data-cfemail=["']([0-9a-f]+)["']/gi)) {
@@ -147,9 +149,67 @@ function obfuscatedEmails(html: string, text: string): string[] {
       // Ignore a bad block.
     }
   }
-  const pattern = /([a-z0-9._%+-]+)\s*(?:\[at\]|\(at\)|\{at\}|&#64;|&commat;)\s*([a-z0-9.-]+)\s*(?:\[dot\]|\(dot\)|\{dot\}|&#46;)\s*([a-z]{2,})/gi;
+  const pattern = /([a-z0-9._%+-]+)\s*(?:\[at\]|\(at\)|\{at\}|&#64;|&commat;|\bat\b)\s*([a-z0-9-]+(?:\.[a-z0-9-]+)*)\s*(?:\[dot\]|\(dot\)|\{dot\}|&#46;|\bdot\b)\s*([a-z]{2,})/gi;
   for (const m of text.matchAll(pattern)) out.add(`${m[1]}@${m[2]}.${m[3]}`.toLowerCase().replace(/\s+/g, ''));
   return [...out];
+}
+
+// An email field in schema.org data or any JSON-LD block on the page.
+function jsonLdEmails(html: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(m[1]);
+    } catch {
+      continue;
+    }
+    const walk = (node: unknown) => {
+      if (!node) return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      if (typeof node !== 'object') return;
+      for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+        if (key.toLowerCase() === 'email' && typeof value === 'string') {
+          const email = value.replace(/^mailto:/i, '').trim().toLowerCase();
+          if (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) out.add(email);
+        } else {
+          walk(value);
+        }
+      }
+    };
+    walk(data);
+  }
+  return [...out];
+}
+
+// The pages worth reading after the home page: the links whose text or href
+// says contact, about, reach, email or info. Same site only, no duplicates, in
+// the order they appear.
+export function contactLinks(html: string, pageUrl: string): string[] {
+  const origin = originOf(pageUrl);
+  if (!origin) return [];
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)) {
+    const href = m[1].replace(/&amp;/g, '&').trim();
+    const label = textOf(m[2]).slice(0, 80);
+    if (!/contact|about|reach|email|info/i.test(`${label} ${href}`)) continue;
+    if (/^(mailto:|tel:|javascript:|#)/i.test(href)) continue;
+    try {
+      const url = new URL(href, pageUrl);
+      if (url.origin !== origin) continue;
+      url.hash = '';
+      const clean = url.toString().replace(/\/$/, '');
+      if (clean === pageUrl.replace(/\/$/, '')) continue;
+      if (!out.includes(clean)) out.push(clean);
+    } catch {
+      // Ignore a bad link.
+    }
+    if (out.length >= 4) break;
+  }
+  return out;
 }
 
 function socialLink(html: string, pageUrl: string): { url: string; platform: 'Facebook' | 'Instagram' } | null {
@@ -196,9 +256,12 @@ function formFacts(html: string, pageUrl: string): { url?: string; fields: strin
 
 export function extractFacts(html: string, url: string, now = new Date()): Extracted {
   const text = textOf(html);
+  // The order is the search order the owner asked for: a mailto: link first,
+  // then an address printed as text (the footer is part of that text), then an
+  // address written with a space or "at", then a schema.org or JSON-LD email.
   const emails = new Set<string>();
   for (const m of html.matchAll(/mailto:([^"'?>\s]+)/gi)) {
-    const email = decodeURIComponent(m[1]).toLowerCase();
+    const email = decodeURIComponent(m[1]).split('?')[0].toLowerCase();
     if (validEmail(email)) emails.add(email);
   }
   for (const m of text.matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)) {
@@ -206,6 +269,9 @@ export function extractFacts(html: string, url: string, now = new Date()): Extra
     if (validEmail(email)) emails.add(email);
   }
   for (const email of obfuscatedEmails(html, text)) {
+    if (validEmail(email)) emails.add(email);
+  }
+  for (const email of jsonLdEmails(html)) {
     if (validEmail(email)) emails.add(email);
   }
 
