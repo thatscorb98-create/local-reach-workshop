@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
-import { rulesConfig, limitsConfig, priceFor, priceLabelFor, floorFor } from '../src/lib/rules';
-import { emailQueue } from '../src/lib/batches';
+import { configIssues, floorFor, priceFor, priceLabelFor, rulesConfig, limitsConfig, assertConfig, leadsConfig, ConfigConflictError } from '../src/lib/rules';
+import { dayPlan } from '../src/lib/markets';
+import { observationDetail, holdReason } from '../src/lib/observation';
+import { parseDdg, parseDdgLite, parseBing } from './lib/search';
+import { assessCandidate, cleanName, duplicateReason, isNewsTitle, newsBusinessName, isGenericTitle } from './lib/leadQuality';
+import { emailEligibility, emailQueue, emailRows, planFor, sendsFor, followUpAfterDays } from '../src/lib/batches';
 import { buildDraft, checkEmail } from '../src/lib/emails';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
 import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote, dailyPlan, planLabel, noEmailHook, demoSentence, monthlySentence, channelCounts } from '../src/lib/channels';
 import { classifyReply, draftReply, recordReply } from '../src/lib/replies';
 import { buildWeeklyReport } from '../src/lib/report';
+import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
+import { leadEconomics } from '../src/lib/economics';
+import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
 import { learn, summarizeBuckets } from '../src/lib/experiments';
+import type { Lead } from '../../src/lib/types';
 import { day, lead, now, pass } from './lib/testKit';
 
 // 11. One changer at a time: 30-send bucket promotes a winner and logs it.
@@ -143,11 +151,17 @@ const socialDraft = buildDraft(socialLead, socialOffer, emailConfig)!;
 assert.ok(socialDraft.body.includes(monthlySentence(socialOffer, socialLead)));
 pass('money model: $349 door price, one clear price, monthly option next, three month minimum worded');
 
-// 18. Proof by default: the demo link is a placeholder until the owner sets a
-// real one, and it only appears for a fitting category. It is never their site.
+// 18. Proof by default: the demo link is on for the live groomer site, and it
+// only appears for a fitting category. It is never their site.
 const demo = rulesConfig.demoSite;
 const demoBackup = { ...demo, categories: [...demo.categories] };
-assert.equal(demo.placeholder, true);
+assert.equal(demo.placeholder, false);
+assert.equal(demo.url, 'https://four-paws-claws-spec-build-zp9xuk.freebuff.site');
+assert.ok(demoSentence(lead()).includes('four-paws-claws'));
+assert.ok(demoSentence(lead({ category: 'Pet care' })).includes('Cleveland business'));
+assert.ok(demoSentence(lead({ category: 'Pet grooming' })).includes('Cleveland business'));
+assert.equal(demoSentence(lead({ category: 'Roofing' })), '');
+demo.placeholder = true;
 assert.equal(demoSentence(lead()), '');
 demo.placeholder = false;
 demo.url = 'https://localreachworkshop.com/sample-bakery';
@@ -168,7 +182,7 @@ demo.placeholder = true;
 const noDemoNow = { ...demoDraft, demoUrl: undefined };
 assert.equal(checkEmail(noDemoNow, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, false);
 Object.assign(demo, demoBackup);
-pass('demo link: off while the placeholder is set, only for a fitting category, never called their site');
+pass('demo link: on for the live groomer site, off while the placeholder is set, only for a fitting category, never called their site');
 
 // 19. Replies: price and call asks are flagged, the draft is short and plain,
 // and the weekly report counts the real records.
