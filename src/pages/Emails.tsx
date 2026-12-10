@@ -3,7 +3,7 @@ import type { Lead } from '../lib/types';
 import { emailConfig } from '../lib/scoring';
 import { emailsToCsv } from '../lib/emails';
 import { emailRows } from '../lib/batches';
-import { markSent, setEmailVariant, todayISO } from '../lib/store';
+import { markSent, setEmailVariant, setLeadStatus, todayISO } from '../lib/store';
 import { useAppState } from '../lib/useStore';
 import { download, fmtDate } from '../lib/format';
 import { getSenderStatus, sendEmail, type SenderStatus } from '../lib/sender';
@@ -12,13 +12,17 @@ import { CopyButton, EmptyState, Notice } from '../components/ui';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const providerName = (provider: string | null | undefined): string =>
+  provider === 'agentmail' ? 'AgentMail' : provider === 'smtp' ? 'SMTP' : provider === 'resend' ? 'Resend' : 'No provider';
+
 export function EmailsPage() {
   const state = useAppState();
   const date = todayISO();
   const rows = useMemo(() => emailRows(state.leads, state.sent, date, state.emails), [state.leads, state.sent, date, state.emails]);
   const sentToday = state.sent.filter((s) => s.date === date).length;
-  const ready = rows.filter((r) => r.check.ok && !r.sentAt);
+  const ready = rows.filter((r) => r.check.ok && r.draft && !r.sentAt);
   const held = rows.filter((r) => !r.check.ok);
+  const followUps = rows.filter((r) => r.kind === 'follow-up').length;
   const [sender, setSender] = useState<SenderStatus | null>(null);
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
@@ -48,7 +52,7 @@ export function EmailsPage() {
       if (stopRef.current) break;
       const row = queue[i];
       const to = row.lead.email;
-      if (!to || !row.check.ok) continue;
+      if (!to || !row.check.ok || !row.draft) continue;
       setProgress({ done: i, total: queue.length, current: row.lead.business });
       const res = await sendEmail({ to, subject: row.draft.subject, text: row.draft.body, leadId: row.lead.id });
       if (res.ok) {
@@ -59,6 +63,7 @@ export function EmailsPage() {
             at: new Date().toISOString(),
             provider: res.provider ?? sender.provider ?? 'unknown',
             id: res.id,
+            kind: row.kind,
           },
         ]);
       } else {
@@ -73,10 +78,10 @@ export function EmailsPage() {
   }
 
   function copyAll() {
-    const text = ready
-      .map((r) => `To: ${r.lead.email}\nSubject: ${r.draft.subject}\n\n${r.draft.body}`)
+    return ready
+      .filter((r) => r.draft)
+      .map((r) => `To: ${r.lead.email}\nSubject: ${r.draft!.subject}\n\n${r.draft!.body}`)
       .join('\n\n---\n\n');
-    return text;
   }
 
   return (
@@ -86,12 +91,13 @@ export function EmailsPage() {
           <div className="eyebrow">Emails · {fmtDate(date)}</div>
           <h1>{rows.length} emails for today.</h1>
           <p className="sub">
-            One email per lead, filled from that lead’s facts. Every draft passes a strict check before it can send. Held drafts show the
-            exact reason.
+            One first email per lead and at most one follow-up, filled from that lead’s facts. Every draft passes a strict check before it
+            can send. Held drafts show the exact reason.
           </p>
         </div>
         <div className="row">
           <span className="chip">{sentToday} / {emailConfig.daily.emailCap} sent today</span>
+          {followUps ? <span className="chip">{followUps} follow-up{followUps === 1 ? '' : 's'}</span> : null}
           {held.length ? <span className="chip bad">{held.length} held</span> : <span className="chip ok">All checks pass</span>}
         </div>
       </div>
@@ -101,19 +107,20 @@ export function EmailsPage() {
           <div style={{ flex: '1 1 320px' }}>
             <div className="eyebrow">Sending</div>
             <h3>
-              {sender === null ? 'Checking the sender…' : sender.available ? `${sender.provider === 'smtp' ? 'SMTP' : 'Resend'} is ready` : 'No sending key yet'}
+              {sender === null ? 'Checking the sender…' : sender.available ? `${providerName(sender.provider)} is ready` : 'No sending key yet'}
             </h3>
             <p className="small" style={{ marginTop: 4 }}>
               {sender?.available ? (
                 <>
                   From {sender.from} · {delay}s between sends · {capLeft} left today. The batch sends one email at a time and never
-                  repeats a lead.
+                  repeats a business.
                 </>
               ) : (
                 <>
-                  Sending needs a key. Put <span className="mono">RESEND_API_KEY</span> in <span className="mono">.env</span> (or SMTP
-                  settings) on your computer, then run <span className="mono">npm run send</span> and open the local address. Set{' '}
-                  <span className="mono">MAIL_FROM_EMAIL</span> to a verified sender.
+                  Sending needs a key. Put <span className="mono">AGENTMAIL_API_KEY</span> and <span className="mono">AGENTMAIL_INBOX_ID</span>{' '}
+                  in <span className="mono">.env</span> (AgentMail wins), or Resend or SMTP settings, then run{' '}
+                  <span className="mono">npm run send</span> and open the local address. Set <span className="mono">MAIL_FROM_EMAIL</span> to a
+                  sender you control.
                 </>
               )}
             </p>
@@ -173,8 +180,8 @@ export function EmailsPage() {
         <Notice tone="warn">
           <span>
             <strong>Send is off.</strong> {sender?.missing?.length ? `Missing: ${sender.missing.join(', ')}. ` : ''}Drafts are ready and
-            copyable now. To send from this page, use the local sender above. Nothing is ever sent to a contacted or opted-out lead, or to a
-            lead with no email.
+            copyable now. To send from this page, use the local sender above. Nothing is ever sent to a replied, bounced, opted-out or
+            do-not-contact lead, or to a lead with no email.
           </span>
         </Notice>
       ) : null}
@@ -192,10 +199,12 @@ export function EmailsPage() {
       </div>
 
       {shown.length === 0 ? (
-        <EmptyState title={onlyHeld ? 'No held emails' : 'No emails in today’s batch'}>
+        <EmptyState title={onlyHeld ? 'No held emails' : state.leads.length ? 'No emails in today’s batch' : 'No leads loaded yet'}>
           {onlyHeld
             ? 'Every draft passes the check. Nothing is waiting on a fix.'
-            : 'Every lead with an email is contacted already, opted out, or sent today. Import new leads on the Leads page.'}
+            : state.leads.length
+              ? 'Every lead with an email is contacted, replied, opted out, or already sent today. Run the finder again or import new leads.'
+              : 'Run npm run find:leads or import a CSV on the Leads page. No email is invented when there is no lead.'}
         </EmptyState>
       ) : (
         <div className="stack">
@@ -203,14 +212,16 @@ export function EmailsPage() {
             <div key={row.lead.id} className="email-card" style={!row.check.ok ? { borderColor: 'var(--bad)' } : undefined}>
               <div className="email-head">
                 <div>
-                  <div className="email-subject">{row.draft.subject}</div>
+                  <div className="email-subject">{row.draft?.subject ?? `No draft for ${row.lead.business}`}</div>
                   <div className="small muted" style={{ marginTop: 2 }}>
-                    {row.lead.business} · <span className="mono">{row.lead.email}</span> · {row.draft.offer.label} {row.draft.offer.priceLabel}
+                    {row.lead.business} · <span className="mono">{row.lead.email}</span>
+                    {row.draft ? <> · {row.draft.offer.label} {row.draft.offer.priceLabel}</> : null}
+                    {row.kind === 'follow-up' ? ' · follow-up' : ''}
                   </div>
                 </div>
                 <div className="row tight" style={{ justifyContent: 'flex-end' }}>
                   {row.sentAt ? <span className="chip ok">Sent</span> : row.check.ok ? <span className="chip">Ready</span> : <span className="chip bad">Held</span>}
-                  <span className="chip outline">Draft {String.fromCharCode(65 + row.draft.variant)}</span>
+                  {row.draft ? <span className="chip outline">Draft {String.fromCharCode(65 + row.draft.variant)}</span> : null}
                 </div>
               </div>
               {!row.check.ok ? (
@@ -225,10 +236,10 @@ export function EmailsPage() {
                   </ul>
                 </div>
               ) : null}
-              <div className="email-body">{row.draft.body}</div>
+              {row.draft ? <div className="email-body">{row.draft.body}</div> : null}
               <div className="email-foot">
                 <div className="facts">
-                  {row.draft.facts.slice(0, 5).map((f) => (
+                  {row.draft?.facts.slice(0, 5).map((f) => (
                     <span className="fact" key={f.label}>
                       <b>{f.label}:</b> {f.value.length > 74 ? `${f.value.slice(0, 74)}…` : f.value}
                     </span>
@@ -236,9 +247,14 @@ export function EmailsPage() {
                 </div>
                 <div className="row tight">
                   <span className="small muted">{row.check.words} words</span>
-                  <CopyButton text={`${row.draft.subject}\n\n${row.draft.body}`} label="Copy" />
-                  <button className="btn sm" onClick={() => setEmailVariant(row.lead.id, row.draft.variant + 1)}>
-                    Regenerate
+                  {row.draft ? <CopyButton text={`${row.draft.subject}\n\n${row.draft.body}`} label="Copy" /> : null}
+                  {row.draft && row.kind === 'first' ? (
+                    <button className="btn sm" onClick={() => setEmailVariant(row.lead.id, row.draft!.variant + 1)}>
+                      Regenerate
+                    </button>
+                  ) : null}
+                  <button className="btn sm" onClick={() => setLeadStatus(row.lead.id, 'new')} disabled={row.lead.status === 'new'}>
+                    Reset to new
                   </button>
                   <button className="btn sm ghost" onClick={() => navigate(`/leads/${row.lead.id}`)}>
                     Lead ↗
@@ -251,14 +267,18 @@ export function EmailsPage() {
       )}
 
       <p className="small muted" style={{ marginTop: 20 }}>
-        The app sends nothing except these emails. No newsletters, no follow-ups, no reminders.
+        The site sends nothing on page load. A batch sends only when you press the button or cron runs{' '}
+        <span className="mono">npm run send:batch</span>. Follow-ups go out once, {emailConfig.daily.followUpAfterDays} days after the first
+        email, never more than two emails to one business.
       </p>
     </div>
   );
 }
 
 export function emailStatusFor(lead: Lead, sentToday: string[]): string {
-  if (lead.status === 'opted_out') return 'opted out';
+  if (lead.status === 'opted_out' || lead.doNotContact) return 'opted out';
+  if (lead.status === 'replied') return 'replied';
+  if (lead.status === 'bounced') return 'bounced';
   if (lead.status === 'contacted') return 'contacted';
   if (sentToday.includes(lead.id)) return 'sent today';
   return lead.email ? 'ready' : 'no email';
