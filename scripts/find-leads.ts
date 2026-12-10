@@ -1,17 +1,14 @@
 #!/usr/bin/env node
-// Real lead finder: web search -> one-business filter -> facts only ->
+// Real lead finder: Nominatim -> one-business filter -> facts only ->
 // public/data/leads.json (or the Supabase leads table).
 //
 //   npm run find:leads
 //   npm run find:leads -- --dry-run     print the plan, no network call
-//   npm run find:leads -- --limit 12    fewer searches
-//   npm run find:leads -- --provider ddg  force one provider (debugging)
-//   npm run find:leads -- --trades home,pet --cities Cleveland,Lakewood
+//   npm run find:leads -- --cities medina   one or more Ohio cities
 //
-// Search goes through the provider layer in scripts/lib/search.ts: DuckDuckGo
-// first, Tavily only with a key, Bing as the last no-key fallback. No key is
-// needed to run. Every request is serial and spaced; a provider that blocks us
-// is dropped for the rest of the run.
+// Nominatim is the main source. The search layer, the directory pages and the
+// Overpass boxes answered a block to this machine, so they stay in config but
+// switched off (config/sources.json). Every request is serial and spaced.
 
 // Safe to re-run: leads merge by name + city, own domain and phone, and send
 // state is never touched. Markets rotate by day (config/leads.json), and every
@@ -23,10 +20,7 @@ import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
 import { assertConfig, leadsConfig, rulesConfig } from '../src/lib/rules';
 import { isUsMarket } from '../src/lib/geo';
 import sourcesJson from '../config/sources.json';
-import { topUpFromOsm, mapUnavailable } from './lib/osm';
-import { topUpFromPhoton } from './lib/photon';
-import { topUpFromNominatim } from './lib/nominatim';
-import { topUpFromDirectory, type DirectoryConfig } from './lib/directory';
+import { topUpFromNominatim, type NominatimConfig, type TradeGroup } from './lib/nominatim';
 import { searchQuery, blockedProviders } from './lib/search';
 import type { SearchProvider } from '../src/lib/rules';
 import { dayPlan, type SearchPlan } from '../src/lib/markets';
@@ -82,6 +76,19 @@ const limitIdx = process.argv.indexOf('--limit');
 const limitOverride = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : null;
 const providerIdx = process.argv.indexOf('--provider');
 const onlyProvider = providerIdx >= 0 ? (process.argv[providerIdx + 1] as SearchProvider) : undefined;
+// Which sources are on. Nominatim is the main source. The search layer and the
+// directory and Overpass boxes answered a block to this machine, so they stay in
+// config but switched off.
+const sourcesConfig = sourcesJson as unknown as {
+  nominatim: NominatimConfig & { enabled: boolean };
+  trades: TradeGroup[];
+  search?: { enabled: boolean; note?: string };
+  directory?: { enabled: boolean; note?: string };
+  overpass?: { enabled: boolean; note?: string };
+  photon?: { enabled: boolean; note?: string };
+  cityAliases: Record<string, string[]>;
+};
+const searchOn = sourcesConfig.search?.enabled !== false;
 const tradesIdx = process.argv.indexOf('--trades');
 const onlyTrades = (tradesIdx >= 0 ? (process.argv[tradesIdx + 1] ?? '') : '')
   .split(',')
@@ -265,7 +272,7 @@ function rememberSignal(title: string, url: string, plan: SearchPlan) {
 
 // Pending signals go first, one plain name search each. This is how a launch
 // story turns into a lead only when the business itself shows up.
-const signalPlans: { plan: SearchPlan; signal: Signal }[] = signals
+const signalPlans: { plan: SearchPlan; signal: Signal }[] = (searchOn ? signals : [])
   .filter((s) => s.status === 'new')
   .slice(0, 10)
   .map((signal) => ({
@@ -290,7 +297,9 @@ let errors = 0;
 let allProvidersFailed = false;
 const usedProviders = new Map<SearchProvider, { searches: number; results: number }>();
 
-const runs = [...signalPlans, ...planned.map((plan) => ({ plan, signal: undefined as Signal | undefined }))];
+const runs = searchOn
+  ? [...signalPlans, ...planned.map((plan) => ({ plan, signal: undefined as Signal | undefined }))]
+  : [];
 
 for (const { plan, signal } of runs) {
   try {
@@ -400,109 +409,48 @@ for (const { plan, signal } of runs) {
   }
 }
 
-// Search is polite and a shared machine gets blocked. The open map is the
-// second no-key source: real US businesses with a phone and often a website. It
-// fills the day to the target when search comes up short. It never invents a
-// fact: a shop with no website tag keeps an unknown website.
+// Nominatim is the main source, and the one that answers this machine. One
+// pass covers every Ohio city and every trade group. Paging is allowed on the
+// host, so a city and a term can give more than one page. The other sources
+// (search, directory, Overpass boxes) are switched off in config/sources.json.
 const dailyTarget = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
-// The finder aims at rows the batch can use, not at raw lead count. A lead is
-// email-ready when it carries an address or a contact form. Keep working a city
-// until it has this many, then move on.
-const emailTarget = Number((leadsConfig as unknown as { emailTargetPerCity?: number }).emailTargetPerCity ?? 12);
-const emailReady = (l: Lead): boolean => Boolean(l.email?.trim() || l.contactForm);
-const emailReadyIn = (city: string): number =>
-  leads.filter((l) => l.neighborhood.toLowerCase() === city.toLowerCase() && emailReady(l)).length;
-const seenCities = new Set<string>();
-const cities = planned
-  .map((plan) => ({ city: plan.city, state: plan.state ?? '' }))
-  .filter(({ city }) => {
-    if (seenCities.has(city)) return false;
-    seenCities.add(city);
-    return true;
-  });
-const sourcesConfig = sourcesJson as unknown as {
-  nominatim: { enabled: boolean; terms: string[] };
-  directory: DirectoryConfig & { enabled: boolean };
-  cityAliases: Record<string, string[]>;
-};
-const mapFailures: string[] = [];
-const directoryBlocked: string[] = [];
-const directoryLine: string[] = [];
-let osmAdded = 0;
-let photonAdded = 0;
-let osmLine = '';
+const byGroupTotals: Record<string, number> = {};
+const nominatimFailures: string[] = [];
+let nominatimAdded = 0;
+let nominatimAsked = 0;
+let nominatimCached = 0;
+let nominatimPages = 0;
+let nominatimBlocked = '';
 let shortLine = '';
 
-// One city at a time: every source for that town until the day is full or the
-// sources are exhausted, then the next town in the Ohio list.
-if (dailyTarget > 0 && !allProvidersFailed) {
-  for (const { city, state } of cities) {
-    if (newLeads >= dailyTarget) break;
-    if (emailReadyIn(city) >= emailTarget) {
-      console.log(`${city}: already ${emailTarget} email-ready leads, next city.`);
-      continue;
-    }
-
-    if (!mapUnavailable()) {
-      const topUp = await topUpFromOsm(leads, [{ city, state }], dailyTarget, newLeads, nowIso);
-      leads.splice(0, leads.length, ...topUp.leads);
-      osmAdded += topUp.added;
-      newLeads += topUp.added;
-      facts += topUp.added;
-      mapFailures.push(...topUp.failed);
-      if (topUp.cities.length) osmLine = `OpenStreetMap: ${topUp.boxesAsked} boxes asked, ${topUp.boxesCached} from cache.`;
-      for (const line of topUp.failed.slice(0, 2)) console.warn(`  map box failed: ${line}`);
-    }
-
-    const photon = await topUpFromPhoton(leads, [{ city, state }], dailyTarget, newLeads, nowIso);
-    leads.splice(0, leads.length, ...photon.leads);
-    photonAdded += photon.added;
-    newLeads += photon.added;
-    facts += photon.added;
-    for (const line of photon.failed) console.warn(`  photon failed: ${line}`);
-
-    if (sourcesConfig.nominatim.enabled) {
-      const nomi = await topUpFromNominatim(leads, city, state, sourcesConfig.nominatim.terms, dailyTarget, newLeads, nowIso);
-      leads.splice(0, leads.length, ...nomi.leads);
-      newLeads += nomi.added;
-      facts += nomi.added;
-      console.log(`Nominatim: ${city} ${nomi.added} new (${nomi.asked} asked, ${nomi.cached} cached).`);
-      for (const line of nomi.failed.slice(0, 2)) console.warn(`  nominatim: ${line}`);
-    }
-
-    if (emailReadyIn(city) >= emailTarget) {
-      console.log(`${city}: ${emailTarget} email-ready leads reached, next city.`);
-      continue;
-    }
-
-    if (sourcesConfig.directory.enabled && !directoryBlocked.length) {
-      for (const term of ['barber', 'bakery', 'restaurant']) {
-        if (newLeads >= dailyTarget || directoryBlocked.length) break;
-        const dir = await topUpFromDirectory(
-          leads,
-          city,
-          state,
-          term,
-          sourcesConfig.directory,
-          sourcesConfig.cityAliases[city] ?? [],
-          dailyTarget,
-          newLeads,
-          nowIso,
-        );
-        leads.splice(0, leads.length, ...dir.leads);
-        newLeads += dir.added;
-        facts += dir.added;
-        if (dir.blocked.length) directoryBlocked.push(...dir.blocked);
-        if (dir.provider) directoryLine.push(`${dir.provider} ${dir.added}`);
-        for (const line of dir.failed.slice(0, 2)) console.warn(`  directory: ${line}`);
-      }
+if (sourcesConfig.nominatim.enabled && !nominatimBlocked) {
+  const groups = sourcesConfig.trades ?? [];
+  const citiesOhio = (sourcesConfig.nominatim.cities ?? []).filter(
+    (c) => !onlyCities.length || onlyCities.includes(c.toLowerCase()),
+  );
+  const day = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / 86_400_000);
+  console.log(`\nNominatim pass: ${citiesOhio.length} Ohio cities, ${groups.length} trade groups, up to ${sourcesConfig.nominatim.pages} pages each.`);
+  for (const [index, city] of citiesOhio.entries()) {
+    if (nominatimBlocked) break;
+    const run = await topUpFromNominatim(leads, city, 'OH', groups, sourcesConfig.nominatim, nowIso, index, day);
+    leads.splice(0, leads.length, ...run.leads);
+    nominatimAdded += run.added;
+    newLeads += run.added;
+    facts += run.added;
+    nominatimAsked += run.asked;
+    nominatimCached += run.cached;
+    nominatimPages += run.pages;
+    for (const [id, count] of Object.entries(run.byGroup)) byGroupTotals[id] = (byGroupTotals[id] ?? 0) + count;
+    if (run.failed.length) nominatimFailures.push(...run.failed);
+    console.log(`  ${city}: +${run.added} (${run.asked} asked, ${run.cached} cached, ${run.pages} pages)`);
+    if (run.failed.some((line) => /blocked this machine/.test(line))) {
+      nominatimBlocked = run.failed.find((line) => /blocked this machine/.test(line)) ?? 'nominatim blocked';
     }
   }
 }
 
-if (directoryBlocked.length) {
-  console.log(`Directory pages blocked this machine, so they were dropped for the run: ${directoryBlocked.join(', ')}.`);
-}
+if (nominatimBlocked) console.warn(`Nominatim stopped the pass: ${nominatimBlocked}`);
+if (!searchOn) console.log('Search layer is off (DuckDuckGo blocks this machine); Nominatim carried the run.');
 
 // One clear line when the day is short, with the reason, and the leads found
 // are kept. A lead is never invented to fill the gap.
@@ -512,8 +460,8 @@ if (dailyTarget > 0 && newLeads < dailyTarget) {
     .filter(([reason]) => reason.startsWith('not in this city'))
     .reduce((sum, [, count]) => sum + count, 0);
   if (notInCity) reasons.push(`${notInCity} search results did not name the city`);
-  if (mapFailures.length) reasons.push(`map boxes failed (${mapFailures[0]})`);
-  if (directoryBlocked.length) reasons.push(`directory blocked (${directoryBlocked[0]})`);
+  if (nominatimFailures.length) reasons.push(`nominatim failed (${nominatimFailures[0]})`);
+  if (nominatimBlocked) reasons.push(`nominatim blocked (${nominatimBlocked})`);
   if (!reasons.length) reasons.push('no source returned a new business');
   shortLine = `Short of the daily target: ${newLeads} of ${dailyTarget} new leads. Reason: ${reasons.join('; ')}.`;
 }
@@ -565,9 +513,10 @@ if (target > 0) {
   const foreign = countries.filter((c) => c !== 'US');
   if (foreign.length) console.log(`Leads outside the US in the file (kept from an older run): ${foreign.join(', ')}.`);
 }
-console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}${osmAdded ? ` · OpenStreetMap ${osmAdded} leads` : ''}${photonAdded ? ` · Photon ${photonAdded} leads` : ''}.`);
-if (osmLine) console.log(osmLine);
-if (photonAdded) console.log(`Photon · OpenStreetMap: ${photonAdded} new leads.`);
+console.log(`Found by: Nominatim ${nominatimAdded} leads (${nominatimAsked} asked, ${nominatimCached} cached, ${nominatimPages} pages)${usedProviders.size ? ` · ${[...usedProviders.keys()].join(', ')}` : ''}.`);
+if (Object.keys(byGroupTotals).length) {
+  console.log(`Nominatim new leads by trade group: ${sourcesConfig.trades.map((g) => `${g.id} ${byGroupTotals[g.id] ?? 0}`).join(' · ')}.`);
+}
 if (shortLine) console.log(shortLine);
 const blockedNow = blockedProviders();
 if (blockedNow.length) console.log(`Blocked this run (no further requests): ${blockedNow.join(', ')}.`);
