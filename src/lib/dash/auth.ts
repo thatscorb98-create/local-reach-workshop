@@ -78,19 +78,14 @@ export function takeLinkTokens(): { session: Session | null; error: string | nul
 
 export async function sendMagicLink(email: string): Promise<void> {
   if (!dashConfigured()) throw new Error('The database is not set up for this page.');
-  // The address must match the allowed redirect list exactly, so send the bare
-  // origin with no trailing slash. The tokens are added after the # either way.
+  // The auth server reads the landing address from the redirect_to query
+  // parameter, not from the body. Without it the link falls back to the Site
+  // URL. Send the bare origin with no trailing slash.
   const redirect = window.location.origin;
-  const res = await fetch(`${URL_BASE}/auth/v1/otp`, {
+  const res = await fetch(`${URL_BASE}/auth/v1/otp?redirect_to=${encodeURIComponent(redirect)}`, {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({
-      email,
-      create_user: true,
-      redirect_to: redirect,
-      gotrue_meta_security: {},
-      options: { email_redirect_to: redirect },
-    }),
+    body: JSON.stringify({ email, create_user: true, gotrue_meta_security: {} }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
