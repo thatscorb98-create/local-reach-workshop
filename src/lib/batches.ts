@@ -17,6 +17,15 @@ export interface EmailRow {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// One send per run by default: one email plus the configured gap finishes
+// inside the five minute command cap. --limit N (or BATCH_LIMIT) asks for more.
+// The warm-up cap still applies on top of this number.
+export function sendsPerRun(limitFlag = 0, envLimit = 0): number {
+  const asked =
+    Number(limitFlag) > 0 ? Math.floor(Number(limitFlag)) : Number(envLimit) > 0 ? Math.floor(Number(envLimit)) : 0;
+  return asked > 0 ? asked : 1;
+}
+
 const heldFor = (reason: string): EmailCheck => ({ ok: false, failures: [reason], words: 0 });
 
 export function followUpAfterDays(): number {

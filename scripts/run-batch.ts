@@ -2,9 +2,14 @@
 // Today's sending batch for cron. Reuses the app's scoring, drafts and strict
 // check, so the scheduler can never send anything the site would hold.
 //
-//   npm run send:batch            send today's batch
+//   npm run send:batch            send one email, then stop
+//   npm run send:batch -- --limit 4   send up to four in this run
 //   npm run send:batch -- --dry-run   print the plan, send nothing
-//   BATCH_LIMIT=5 npm run send:batch  smaller batch
+//
+// One email per run is the default because the cron shell stops a command at
+// five minutes, and the gap between sends is three minutes. A run of one email
+// plus its gap finishes inside the cap. --limit N (or BATCH_LIMIT) asks for more
+// when a longer window is available.
 //
 // One first email per business, one follow-up after the configured wait, then
 // stop. Replied, bounced, opted-out and do-not-contact leads are never sent.
@@ -12,7 +17,7 @@ import { loadEnv, value } from './lib/env.mjs';
 import { loadLeads, logEmail, saveLead, storageName } from './lib/leadsStore.mjs';
 import { mailConfig, sendMail, fromHeader } from './lib/mailer.mjs';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
-import { emailEligibility, emailQueue, planFor } from '../src/lib/batches';
+import { emailEligibility, emailQueue, planFor, sendsPerRun } from '../src/lib/batches';
 import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { leadEconomics, emailCost } from '../src/lib/economics';
@@ -32,6 +37,8 @@ const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const limitIdx = args.indexOf('--limit');
 const limit = limitIdx >= 0 ? Number(args[limitIdx + 1]) : Number(value('BATCH_LIMIT') || 0);
+// The default is one send, so one cron run fits inside five minutes.
+const perRun = sendsPerRun(limit);
 
 const delaySeconds = Math.max(5, Number(value('BATCH_DELAY_SECONDS') || emailConfig.daily.sendDelaySeconds || 30));
 const cfg = mailConfig(emailConfig);
@@ -79,7 +86,7 @@ if (verifiedPool.length < warmCap) {
 }
 
 const queue = verifiedPool
-  .slice(0, Math.min(limit > 0 ? limit : emailConfig.daily.emailCap, warmCap))
+  .slice(0, Math.min(perRun, warmCap))
   .sort((a, b) => leadEconomics(b.lead).expectedProfitUsd - leadEconomics(a.lead).expectedProfitUsd);
 
 // The seven day variety history of every trade group, from the lead records.
@@ -106,7 +113,7 @@ console.log(`  call ${plan.counts.call} · form ${plan.counts.form} · email ${p
 
 console.log(`Local Reach Workshop — batch for ${today}`);
 console.log(`Storage: ${storage} · sender: ${cfg.provider ?? 'off (dry run)'}${cfg.available ? ` from ${fromHeader(cfg)}` : ''}`);
-console.log(`${selected.length} email(s) queued from ${plan.counts.email} email row(s) in the plan · ${warmCap} allowed today (warm-up) · ${emailConfig.daily.followUpAfterDays}-day follow-up · profit order\n`);
+console.log(`${selected.length} email(s) queued from ${plan.counts.email} email row(s) in the plan · ${perRun} this run · ${warmCap} allowed today (warm-up) · ${emailConfig.daily.followUpAfterDays}-day follow-up · profit order\n`);
 
 if (!selected.length) {
   console.log('Nothing is due today. Leads are contacted, replied, opted out, or waiting for the follow-up date. Nothing was sent.');
