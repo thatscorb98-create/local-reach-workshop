@@ -2,6 +2,7 @@ import type { Lead } from '../lib/types';
 import { miles } from '../lib/format';
 import { scoreLead, websiteLabel } from '../lib/scoring';
 import { channelLabel, hasVerifiedEmail } from '../lib/channels';
+import { observationDetail } from '../lib/observation';
 import { navigate } from '../lib/router';
 import { OfferChip, ScoreValue } from './ui';
 
@@ -9,6 +10,7 @@ export function LeadCard({ lead, showPhone = false }: { lead: Lead; showPhone?: 
   const result = scoreLead(lead);
   const rating = typeof lead.google.rating === 'number' ? `${lead.google.rating.toFixed(1)}★` : 'no rating';
   const reviews = typeof lead.google.reviews === 'number' ? `${lead.google.reviews} rev` : 'no review count';
+  const observation = observationDetail(lead);
   return (
     <button className="lead-card" onClick={() => navigate(`/leads/${lead.id}`)} aria-label={`Open ${lead.business}`}>
       <span>
@@ -25,6 +27,9 @@ export function LeadCard({ lead, showPhone = false }: { lead: Lead; showPhone?: 
           <span className={`chip ${lead.website.status === 'ok' ? '' : 'warn'}`}>{websiteLabel(lead)}</span>
           <span className="chip">{rating} · {reviews}</span>
           <span className={`chip ${lead.phone || hasVerifiedEmail(lead) ? 'ok' : ''}`}>{channelLabel(lead)}</span>
+          <span className="chip" title={observation?.text ?? 'No stored fact supports an observation yet.'}>
+            {observation ? `Why: ${observation.label}` : 'No observation yet'}
+          </span>
           <span className="presence">
             <span className={hasVerifiedEmail(lead) ? 'on' : 'off'}>email</span>
             <span className={lead.phone ? 'on' : 'off'}>phone</span>

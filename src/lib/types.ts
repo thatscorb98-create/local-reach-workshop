@@ -83,6 +83,7 @@ export interface LeadSourceRef {
   url: string;
   title?: string;
   seenAt: string;
+  provider?: string;
 }
 
 export interface PageFetch {
