@@ -19,7 +19,9 @@
     "sync:inbox": "tsx scripts/sync-inbox.ts",
     "summary": "tsx scripts/nightly-summary.ts",
     "report": "tsx scripts/report.ts",
-    "mark": "node scripts/mark.mjs"
+    "call:sheet": "tsx scripts/call-sheet.ts",
+    "mark": "node scripts/mark.mjs",
+    "send:forms": "tsx scripts/send-forms.ts"
   },
   "dependencies": {
     "nodemailer": "^6.9.14",
@@ -29,7 +31,7 @@
   "devDependencies": {
     "@types/node": "^20.14.12",
     "@types/react": "^18.3.3",
-    "@types/react-dom": "^18.3.0",
+    "@types/react-dom": "^18.3.3",
     "@vitejs/plugin-react": "^4.3.1",
     "tsx": "^4.19.2",
     "typescript": "^5.5.4",

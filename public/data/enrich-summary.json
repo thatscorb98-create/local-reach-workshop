@@ -1,0 +1,36 @@
+{
+  "runAt": "2026-12-10T11:41:00Z",
+  "source": "Nominatim (OpenStreetMap), 30 Ohio cities, 8 trade groups",
+  "enrichment": {
+    "selected": 60,
+    "withWebsite": 60,
+    "pagesRead": 171,
+    "pageFailures": 10,
+    "facts": {
+      "hours": 21,
+      "mobileViewport": 50,
+      "contactForm": 23,
+      "socialLink": 34,
+      "copyrightYear": 23,
+      "verifiedEmail": 18,
+      "https": 56
+    },
+    "proofsTotal": 225,
+    "leadsWithANewFact": 44,
+    "noEmailFound": 42
+  },
+  "callSheet": {
+    "date": "2026-12-10",
+    "size": 20,
+    "ohio": 19,
+    "clevelandAndSuburbs": 12,
+    "leftOffWrongStatePhone": 90
+  },
+  "plan": {
+    "emailRows": 11,
+    "enrichedThisRun": 5,
+    "fromThisLeadSupply": 11,
+    "queuedToday": 1
+  },
+  "note": "Counts only. No business name, phone or address is in this file; the leads and the call sheet stay local."
+}
