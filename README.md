@@ -22,6 +22,8 @@ yet" and show how to load real leads. The app never falls back to invented rows.
 | `npm run daily` | find → enrich → send (the cron entry point) |
 | `npm run learn` | weekly: promote the best bucket after 30 sends, log before/after |
 | `npm run sync:inbox` | replies, bounces and opt-outs from AgentMail |
+| `npm run summary` | tonight: sent by channel, replies, call asks, dollars quoted |
+| `npm run report` | weekly table → `reports/weekly.md` |
 | `npm run mark -- --lead "Name" --do-not-contact` | hold one lead by hand |
 | `npm run test:rules` | push one lead through every rule and assert the outcome |
 | `npm run send` | build, then serve locally with the send API |
@@ -107,9 +109,15 @@ For each lead with its own site, the enricher:
 - caches each domain in `data/enrich-cache.json` for 24 hours, so a re-run costs
   nothing and no domain is fetched twice in a day.
 
-Channels rank call → email → form → social. The best one shows on the card and
-the profile. The profile has a short form message to copy, links to the form and
+Channels rank call 100 → form 90 → email 80 → social 60 (in
+`config/rules.json`). The best one shows on the card and the profile, and the
+day's plan fills each lead's best channel and prints counts ("4 form, 3 call,
+2 email"). The profile has a short form message to copy, links to the form and
 social page, and a manual send log. Nothing is submitted automatically.
+
+When a lead has no email, no form and a site that was read, the copy says: "I
+could not find an email address on your site. That is one of the things I fix."
+The line never appears for a lead that has an address on the page.
 
 Site health sets the existing website signal: page does not load → broken, no
 mobile viewport → not mobile, old copyright or dated markup → outdated.
@@ -143,6 +151,17 @@ shortfall. The bar does not drop.
 The signature includes the postal address from `config/rules.json`:
 Corbin Sullivan, Local Reach Workshop, thatscorb98@gmail.com, 1223 Argonne Rd,
 South Euclid, OH 44121.
+
+The copy offers one thing at one price — the $349 website is the door price —
+then the monthly option as the next step, with a three month minimum. A draft
+with a second offer price, or a monthly service without the minimum, fails the
+strict check. One demo link can be added from `config/rules.json` → `demoSite`;
+it is off while `placeholder` is true, it needs a fitting category, and it is
+never called the lead's site.
+
+Replies: `npm run sync:inbox` saves each reply on the lead, flags a price or a
+call ask, and drafts a short answer in Corbin's voice. It sends nothing. The
+profile shows the draft with a copy button.
 
 ## 4. The fixed call sheet
 
@@ -192,25 +211,24 @@ logged with before/after numbers. The Today page shows the panel
 ## 7. Supabase (24/7 data)
 
 1. Run `supabase/schema.sql` in the Supabase SQL editor. Run it again after an
-   upgrade: the stage 4 columns and the `signals` table are added with
-   `if not exists`.
+   upgrade: the stage 3 columns are added with `if not exists`.
 2. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the scripts, and
    `SUPABASE_ANON_KEY` for the build.
 3. Build and deploy. The site reads `leads` with the anon key.
 
-Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`, `events`,
-`signals`. RLS is on everywhere; the anon key has SELECT only. No key is
-committed.
+Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`, `events`.
+RLS is on everywhere; the anon key has SELECT only. No key is committed.
 
 ## 8. One place for the rules
 
-- `config/rules.json`: lead quality, call sheet, enrichment, economics, markets,
-  learning, sender, email trust (directory and personal-mailbox lists).
+- `config/rules.json`: lead quality, channel order, money model, demo site, call
+  sheet, enrichment, economics, markets, learning, sender limits.
 - `config/limits.json`: daily caps and the warm-up ramp.
 - `config/leads.json`: markets, cities, categories, search phrases, directory hosts.
 - `config/scoring.json`: score weights, bands, thresholds.
 - `config/offers.json`: offers, prices in six currencies, floor percentage.
-- `config/email.json`: sender, opt-out, templates, strict check, follow-up wait.
+- `config/email.json`: sender, opt-out, templates, reply lines, strict check,
+  follow-up wait.
 
 The app validates the config on start. If two values conflict, it stops and
 prints both settings (name and value) instead of guessing. The same check runs
@@ -230,24 +248,39 @@ draft must contain the local price label or the strict check holds it.
 
 `daily` is find → enrich → send. The batch is safe to run twice: a lead that was
 just emailed is not eligible again until the follow-up date, and never after two
-emails.
+emails. Run `npm run summary` after the daily batch to see the day's numbers.
 
 ## 10. Pages
 
 | Page | What it does |
 | --- | --- |
-| **Today** | Profit-ranked day, warm-up stage, expected profit, revenue, cost, profit per lead, "What changed and why". |
+| **Today** | Channel plan with counts, profit-ranked day, warm-up stage, expected profit, revenue, cost, profit per lead, "What changed and why". |
 | **Leads** | Search, filters, CSV import, score, outreach state, source links, best channel, full profile. |
-| **Emails** | Warm-up stage, drafts and due follow-ups, held list, shortfall, cost and profit per lead, send controls. |
+| **Emails** | Warm-up stage, drafts and due follow-ups, held list, cost and profit per lead, send controls. |
 | **Calls** | The fixed 20, ticks, swaps log, queue link, full script per lead. |
-| **Lead profile** | Facts with sources, ranked channels, form message and manual log, background, score, ranked offers, script, email history, call log, preview. |
+| **Lead profile** | Facts with sources, ranked channels, form message and manual log, replies with drafts, background, score, ranked offers, script, email history, call log, preview. |
 | **Scoring** | Every weight, presets, live ranking preview, export. |
 | **How it works** | The score, offer rules, email check and data rules. |
 
 Previews: `#/preview/<leadId>/<buildId>` with copy link, print / PDF, save HTML
 and a ready client message.
 
-## 11. Cold-mail rules
+## 11. Numbers
+
+```bash
+npm run summary    # tonight, one screen
+npm run report     # last 7 days -> reports/weekly.md
+npm run report -- --days 30
+```
+
+The table holds leads, new leads, verified emails, forms, phones, social pages,
+sent by channel, replies, replies asking for a call, dollars quoted and dollars
+closed. Email sends come from `data/send-log.jsonl`. Form, social and call sends
+come from `data/manual-sends.jsonl`: the lead profile's "Copy log lines" button
+makes those lines. Dollars closed come from `data/customers.json`. A missing
+source reads 0 and the notes say which source is missing. No number is guessed.
+
+## 12. Cold-mail rules
 
 - One email per business, two at most, second only after four days with no reply.
 - Only a verified address is emailed. No address is guessed; no `info@` is made up.
