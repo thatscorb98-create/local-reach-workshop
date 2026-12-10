@@ -81,3 +81,20 @@ const gone = lead({
 });
 assert.equal(observationMenu(gone).some((o) => o.id === 'page-failed'), true, 'a 404 is proven');
 pass('failed check: 403, 429, 5xx, timeout and TLS errors are unknown; only 404 or 410 is a proven site fault, and no draft may name an unproven one');
+
+// 28. Ohio first. A Georgia lead with a high score never comes before an Ohio
+// line; other states fill the list only after every Ohio line.
+const ohioLead = (id: string, scorePhone: string) => lead({ id, business: `Ohio Shop ${id}`, category: 'Bakeries', neighborhood: 'Cleveland', phone: scorePhone });
+const georgiaLead = lead({ id: 'ga-shop', business: 'Georgia Shop', category: 'Bakeries', neighborhood: 'Augusta, GA', phone: '(706) 555-0100', website: { status: 'broken', url: 'https://gone.example' } });
+const mixed = [...Array.from({ length: 20 }, (_, i) => ohioLead(`oh-${i}`, `(216) 555-${String(2000 + i)}`)), georgiaLead];
+const mixedSheet = buildSheet(mixed, '2026-12-10', undefined, now);
+const mixedLines = callSheetText(mixedSheet, mixed, '2026-12-10').split('\n');
+assert.equal(mixedLines.length, 20);
+const firstGa = mixedLines.findIndex((l) => l.includes('Georgia Shop'));
+const lastOh = mixedLines.map((l) => l.includes(', OH')).lastIndexOf(true);
+if (firstGa >= 0) assert.ok(lastOh < firstGa, 'a non-Ohio line may not come before an Ohio line');
+const gaCsv = callSheetCsv(mixedSheet, mixed, '2026-12-10').split('\n');
+const gaRow = gaCsv.findIndex((l) => l.includes('Georgia Shop'));
+const lastOhCsv = gaCsv.map((l) => l.includes(', OH')).lastIndexOf(true);
+if (gaRow >= 0) assert.ok(lastOhCsv < gaRow, 'the CSV keeps the same order');
+pass('call list order: Ohio lines fill first, other states only after them, in text and CSV');
