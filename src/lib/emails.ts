@@ -1,6 +1,7 @@
 import type { EmailCheck, EmailConfig, EmailDraft, EmailTemplate, Lead, OfferDecision } from './types';
 import { offerDef } from './scoring';
 import { currencyForLead, priceFor, priceLabelFor } from './rules';
+import { demoSentence, monthlySentence, noEmailHook } from './channels';
 
 // The writer is a template engine, not a language model: zero model tokens, zero
 // model cost. The field is stored per email so a later writer can report usage.
@@ -57,12 +58,22 @@ export function observationFor(lead: Lead, manyUnanswered = 3): string | null {
   return null;
 }
 
-function fill(text: string, lead: Lead, observation: string, cfg: EmailConfig, offer?: OfferDecision): string {
+interface CopyParts {
+  observation: string;
+  noEmail: string;
+  monthly: string;
+  demo: string;
+}
+
+function fill(text: string, lead: Lead, parts: CopyParts, cfg: EmailConfig, offer?: OfferDecision): string {
   return text
     .replaceAll('{{business}}', lead.business)
     .replaceAll('{{neighborhood}}', lead.neighborhood)
     .replaceAll('{{category}}', lead.category)
-    .replaceAll('{{observation}}', observation)
+    .replaceAll('{{observation}}', parts.observation)
+    .replaceAll('{{noEmail}}', parts.noEmail ? `${parts.noEmail} ` : '')
+    .replaceAll('{{monthly}}', parts.monthly ? `${parts.monthly} ` : '')
+    .replaceAll('{{demo}}', parts.demo ? `${parts.demo} ` : '')
     .replaceAll('{{offer}}', offer?.label ?? '')
     .replaceAll('{{price}}', offer?.priceLabel ?? '')
     .replaceAll('{{priceNote}}', offer?.priceNote ?? '')
@@ -72,8 +83,8 @@ function fill(text: string, lead: Lead, observation: string, cfg: EmailConfig, o
     .replaceAll('{{optOut}}', cfg.optOut);
 }
 
-function factsFor(lead: Lead, offer: OfferDecision, cfg: EmailConfig, observation: string) {
-  return [
+function factsFor(lead: Lead, offer: OfferDecision, cfg: EmailConfig, observation: string, parts: CopyParts) {
+  const rows = [
     { label: 'Business', value: `${lead.business} — ${lead.category}, ${lead.neighborhood}` },
     { label: 'Observation used', value: observation },
     { label: 'Website', value: lead.website.status === 'unknown' ? 'unknown' : lead.website.status.replace('_', ' ') },
@@ -98,6 +109,9 @@ function factsFor(lead: Lead, offer: OfferDecision, cfg: EmailConfig, observatio
     { label: 'Opt-out line', value: cfg.optOut },
     { label: 'Sender', value: `${cfg.sender.name}, ${cfg.sender.business}, ${cfg.sender.email}${cfg.sender.address ? `, ${cfg.sender.address}` : ''}` },
   ];
+  if (parts.noEmail) rows.push({ label: 'No-email line', value: parts.noEmail });
+  if (parts.demo) rows.push({ label: 'Demo link', value: parts.demo });
+  return rows;
 }
 
 export function buildDraft(
@@ -112,11 +126,17 @@ export function buildDraft(
   const templates: EmailTemplate[] = cfg.templates[offer.id] ?? cfg.templates.website;
   const variant = ((variantIndex % templates.length) + templates.length) % templates.length;
   const template = templates[variant];
-  const body = fill(template.body, lead, observation, cfg, offer);
-  const subject = fill(template.subject, lead, observation, cfg, offer).replaceAll('\n', ' ').trim();
-  const allFacts = factsFor(lead, offer, cfg, observation);
+  const parts: CopyParts = {
+    observation,
+    noEmail: noEmailHook(lead),
+    monthly: monthlySentence(offer, lead),
+    demo: demoSentence(lead),
+  };
+  const body = fill(template.body, lead, parts, cfg, offer);
+  const subject = fill(template.subject, lead, parts, cfg, offer).replaceAll('\n', ' ').trim();
+  const allFacts = factsFor(lead, offer, cfg, observation, parts);
   const facts = allFacts.filter((f) =>
-    ['Observation used', 'Opt-out line', 'Sender'].includes(f.label) ||
+    ['Observation used', 'No-email line', 'Demo link', 'Opt-out line', 'Sender'].includes(f.label) ||
     template.facts.some((key) => key === 'business' ? f.label === 'Business' : f.label.toLowerCase().includes(key === 'price' || key === 'offer' ? 'offer' : key)),
   );
   return {
@@ -132,6 +152,9 @@ export function buildDraft(
     modelTokens: MODEL_TOKENS,
     subjectStyle: subjectStyle(subject, lead),
     openingStyle: openingStyle(body, lead),
+    noEmailHook: parts.noEmail || undefined,
+    monthly: parts.monthly,
+    demoUrl: parts.demo || undefined,
   };
 }
 
@@ -139,8 +162,14 @@ export function buildFollowUpDraft(lead: Lead, offer: OfferDecision, cfg: EmailC
   const observation = observationFor(lead, manyUnanswered);
   if (!observation) return null;
   const template = cfg.followUp;
-  const body = fill(template.body, lead, observation, cfg, offer);
-  const subject = fill(template.subject, lead, observation, cfg, offer).replaceAll('\n', ' ').trim();
+  const parts: CopyParts = {
+    observation,
+    noEmail: noEmailHook(lead),
+    monthly: monthlySentence(offer, lead),
+    demo: demoSentence(lead),
+  };
+  const body = fill(template.body, lead, parts, cfg, offer);
+  const subject = fill(template.subject, lead, parts, cfg, offer).replaceAll('\n', ' ').trim();
   return {
     leadId: lead.id,
     kind: 'follow-up',
@@ -148,12 +177,15 @@ export function buildFollowUpDraft(lead: Lead, offer: OfferDecision, cfg: EmailC
     body,
     offer,
     observation,
-    facts: factsFor(lead, offer, cfg, observation).filter((f) => ['Business', 'Observation used', 'Best offer', 'Opt-out line', 'Sender'].includes(f.label)),
+    facts: factsFor(lead, offer, cfg, observation, parts).filter((f) => ['Business', 'Observation used', 'Best offer', 'No-email line', 'Demo link', 'Opt-out line', 'Sender'].includes(f.label)),
     variant: 0,
     templateId: template.id,
     modelTokens: MODEL_TOKENS,
     subjectStyle: subjectStyle(subject, lead),
     openingStyle: openingStyle(body, lead),
+    noEmailHook: parts.noEmail || undefined,
+    monthly: parts.monthly,
+    demoUrl: parts.demo || undefined,
   };
 }
 
@@ -168,6 +200,10 @@ function firstLines(body: string, n: number): string {
     .filter(Boolean)
     .slice(0, n)
     .join(' ');
+}
+
+function priceLabelsIn(body: string): string[] {
+  return body.match(/[$£€]\s?[\d,]+|(?:CA|A|NZ)\$\s?[\d,]+/g)?.map((s) => s.replace(/\s/g, '')) ?? [];
 }
 
 export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecision, cfg: EmailConfig): EmailCheck {
@@ -200,6 +236,37 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
   }
   if (!body.includes(expectedLabel)) {
     failures.push(`The price line is missing (${expectedLabel} for ${def.label}).`);
+  }
+
+  // One clear thing at one clear price, plus the one monthly next step.
+  const monthly = monthlySentence(draft.offer, lead);
+  if (!body.includes(monthly)) {
+    failures.push('The monthly option, with its three month minimum, is missing.');
+  }
+  if (/\b(a|per)\s+month\b/i.test(body) && !/three month minimum/i.test(body)) {
+    failures.push('A monthly service must name the three month minimum.');
+  }
+  const monthlyLabel = priceLabelFor('social', currency);
+  const allowed = new Set([expectedLabel.replace(/\s/g, ''), monthlyLabel.replace(/\s/g, '')]);
+  const extraPrices = priceLabelsIn(body).filter((p) => !allowed.has(p));
+  if (extraPrices.length) {
+    failures.push(`More than one offer price is named: ${[...new Set(extraPrices)].join(', ')}.`);
+  }
+
+  // The no-email line appears only when it is true for this lead.
+  const hook = noEmailHook(lead);
+  if (hook && !body.includes(hook)) failures.push('The no-email line is missing for a lead with no email and no form.');
+  if (!hook && /could not find an email address/i.test(body)) failures.push('The email claims there is no address, but this lead has one on the page.');
+
+  // One demo link at most, only when the owner allowed it for this category.
+  const demo = demoSentence(lead);
+  if (demo && !body.includes(demo)) failures.push('The approved demo link is missing.');
+  const links = body.match(/https?:\/\/[^\s)]+/g) ?? [];
+  for (const link of links) {
+    if (!demo || !demo.includes(link)) failures.push(`Link ${link} is not the approved demo link.`);
+  }
+  if (demo && /\b(this|that)\s+is\s+your\b|\byour\s+new\s+site\b/i.test(body)) {
+    failures.push('The demo must never be described as the lead’s own site.');
   }
 
   if (!body.includes(cfg.optOut)) {
