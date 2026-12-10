@@ -4,6 +4,7 @@ import { buildDraft, checkEmail } from '../src/lib/emails';
 import { FIXTURE_REFUSAL, isFixtureLead } from '../src/lib/fixtures';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
 import {
+  offersForObservation,
   pickVariety,
   recentUses,
   tradeGroupFor,
@@ -30,11 +31,16 @@ for (const [id, group] of Object.entries(cfg.groups)) {
 assert.ok(Object.keys(cfg.asks).length >= 3, 'three asks');
 assert.ok(cfg.observations.length >= 9, 'nine observations');
 const combos = varietyCombinations();
-assert.equal(combos.perGroup.food, 243);
-assert.equal(combos.total, 1944);
+const askCount = Object.keys(cfg.asks).length;
+const obsCount = cfg.observations.length;
+assert.equal(combos.perGroup.food, cfg.groups.food.openings.length * cfg.groups.food.offers.length * askCount * obsCount);
+assert.equal(
+  combos.total,
+  Object.values(cfg.groups).reduce((n, g) => n + g.openings.length * g.offers.length * askCount * obsCount, 0),
+);
 
 // Three food leads with different facts take three different openings,
-// observations, asks and offers, and all three pass the strict check.
+// observations and asks, and all three pass the strict check.
 const foodLead = (id: string, patch: Partial<EmailDraft> & Record<string, unknown> = {}) =>
   lead({ id, business: `Food Place ${id}`, category: 'Cafes', email: `owner@${id}.com`, emailSource: `https://${id}.com/contact`, phone: undefined, ...patch } as never);
 const leads3 = [
@@ -69,7 +75,12 @@ const offers = new Set(drafts.map((d) => d.variety!.offer));
 assert.equal(openings.size, 3, 'three openings in one group');
 assert.equal(observations.size, 3, 'three observations in one group');
 assert.equal(asks.size, 3, 'three asks in one group');
-assert.equal(offers.size, 3, 'three offers in one group');
+// Each offer must answer that draft's observation, so the offer pool follows the
+// observation list in config. At least two offers still appear.
+assert.ok(offers.size >= 2, 'two or more offers in one group');
+for (const draft of drafts) {
+  assert.ok(offersForObservation(draft.variety!.observation).includes(draft.variety!.offer), `${draft.variety!.observation} is answered by ${draft.variety!.offer}`);
+}
 const subjects = new Set(drafts.map((d) => d.subject.toLowerCase()));
 assert.equal(subjects.size, 3, 'three subject lines in one group');
 
@@ -98,7 +109,12 @@ const used = [{ ...drafts[0].variety!, at: new Date(now.getTime() - 2 * day).toI
 const picked = pickVariety(fresh, used);
 assert.ok(picked);
 assert.notEqual(picked!.variety.opening, used[0].opening);
-assert.notEqual(picked!.variety.offer, used[0].offer);
+if (offersForObservation(picked!.variety.observation).length > 1) {
+  assert.notEqual(picked!.variety.offer, used[0].offer);
+} else {
+  // One answer only: the same offer is the correct one again.
+  assert.equal(picked!.variety.offer, offersForObservation(picked!.variety.observation)[0]);
+}
 assert.notEqual(picked!.variety.ask, used[0].ask);
 assert.equal(recentUses([{ ...leads3[0], variety: used[0], lastSentAt: used[0].at }], now).length, 1);
 const old = new Date(now.getTime() - 8 * day).toISOString();
