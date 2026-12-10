@@ -3,6 +3,50 @@
 Newest stage on top. One line per older stage. The full text of stages 1 to 6 is
 in `PROGRESS-ARCHIVE.md`.
 
+## Stage 13 — proven faults only, a full call list, and a wider trade mix
+
+- **Variety is driven by config (stage 11).** `config/email.json` holds eight
+trade groups (food, personal, fitness, pet, home, retail, health, auto), each
+with three openings, three offers priced from `config/offers.json`, and the
+three shared asks. The pick is deterministic: trade group, then the lead facts,
+then a seven day rotation that keeps two emails in the same group apart in
+opening, offer, observation, ask and subject. 3 x 3 x 3 x 9 = 243 combinations
+per group, 1,944 in total. Rule test group 25 proves the rotation and fails a
+shared pick or subject.
+- **Observations come from a menu of stored facts.** Nine proven observations
+ranked strongest first; the drafts say the one the rotation picked, not always
+the strongest. Follow-ups keep the older single template.
+- **The trade mix is wider (stage 12).** `config/sources.json` lists the eight
+trade groups; `src/lib/markets.ts` gives every city eight searches across all
+groups, and the start of the list moves with the day and with the city. Food no
+longer fills a run.
+- **The finder aims at email rows.** A lead counts only when it carries an email
+or a contact form. Each city is worked until it has 12 email-ready leads, then
+the run moves on, and the finder prints kept, email-ready, email and form for
+every trade group.
+- **Real run of stage 12:** 48 searches, 435 results, 25 new leads, 124 in the
+file. `npm run enrich -- --limit 60 --force` fetched 96 pages: 17 verified
+emails, 19 contact forms, 52 phones. Per group (kept / email / form): food
+93/15/16, personal 10/1/0, home 5/0/1, auto 5/2/2, health 4/0/1, retail 4/0/0,
+fitness 2/1/0, pet 1/0/0. The batch then held 5 email rows for the next run.
+- **A failed check is not a fault (stage 13).** A 403, a 429, a 5xx, a timeout, a
+TLS error or a blocked request means unknown. Only a completed check may prove a
+fault: 404 or 410, no contact form, an old copyright year, missing hours, a
+social page as the only web presence. A draft, a call reason or an email may not
+name a fault from a failed check; rule test group 27 fails it.
+- **Hand check of five call leads:** affoGATO Cat Cafe 403, Downtown Dental 403,
+Ephesus Greek Restaurant 404, Ginko 404, Hylan Dental Care TLS error. So two of
+the nine "site does not load" reasons were true and seven were wrong.
+- **The call list (stage 12).** A call has no deliverability risk, so the sheet
+fills from 50 up (email keeps the 65 bar) and holds at most 20 lines, best score
+first. Each line: number, name, phone, area, the one reason to call, and the
+first sentence of the script. Copy, Download .txt and Download CSV live on the
+Call queue page (`/calls` → call queue). Ohio leads come first; other states
+fill the list only when Ohio cannot. Augusta and Macon, Georgia were searched
+because the day plan adds two cities from other states, and that window moves
+every day.
+- **Nothing was sent in stages 12 and 13.** The 8am run sends.
+
 ## Stage 10 — the first live email batch
 
 - **Length fixed in the templates, not in the data.** Four template sentences in
