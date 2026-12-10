@@ -1,143 +1,120 @@
 {
-  "area": "Cleveland, Ohio",
-  "location": "Cleveland, OH",
   "output": "public/data/leads.json",
   "maxResultsPerQuery": 10,
   "maxQueriesPerRun": 30,
-  "categories": [
+  "markets": [
     {
-      "id": "restaurants",
-      "label": "Restaurants",
-      "queries": [
-        "small family restaurant Cleveland Ohio",
-        "new restaurant opened Cleveland Ohio",
-        "restaurant Cleveland Ohio few Google reviews no website"
+      "code": "US",
+      "country": "United States",
+      "currency": "USD",
+      "locale": "en-US",
+      "regions": [
+        { "id": "ohio", "name": "Ohio", "cities": ["Cleveland", "Columbus", "Cincinnati", "Dayton", "Akron", "Toledo"] },
+        { "id": "northeast", "name": "Northeast", "cities": ["Boston", "Philadelphia", "Pittsburgh", "Buffalo"] },
+        { "id": "south", "name": "South", "cities": ["Atlanta", "Nashville", "Charlotte", "Austin", "Richmond"] },
+        { "id": "midwest", "name": "Midwest", "cities": ["Chicago", "Detroit", "Minneapolis", "Milwaukee", "Kansas City"] },
+        { "id": "west", "name": "West", "cities": ["Denver", "Phoenix", "Portland", "Seattle", "San Diego"] }
       ]
     },
     {
-      "id": "cafes",
-      "label": "Cafes",
-      "queries": ["independent coffee shop Cleveland Ohio", "new cafe opened Cleveland Ohio"]
+      "code": "CA",
+      "country": "Canada",
+      "currency": "CAD",
+      "locale": "en-CA",
+      "regions": [
+        { "id": "on", "name": "Ontario", "cities": ["Toronto", "Ottawa", "Hamilton", "London"] },
+        { "id": "bc", "name": "British Columbia", "cities": ["Vancouver", "Victoria", "Kelowna"] },
+        { "id": "ab", "name": "Alberta", "cities": ["Calgary", "Edmonton"] },
+        { "id": "atl", "name": "Atlantic", "cities": ["Halifax", "St. John's"] }
+      ]
     },
     {
-      "id": "barbers",
-      "label": "Barbers",
-      "queries": ["barber shop Cleveland Ohio", "barber Cleveland Ohio booking phone"]
+      "code": "GB",
+      "country": "United Kingdom",
+      "currency": "GBP",
+      "locale": "en-GB",
+      "regions": [
+        { "id": "england", "name": "England", "cities": ["London", "Manchester", "Birmingham", "Leeds", "Bristol", "Liverpool"] },
+        { "id": "scotland", "name": "Scotland", "cities": ["Glasgow", "Edinburgh", "Aberdeen"] },
+        { "id": "wales", "name": "Wales", "cities": ["Cardiff", "Swansea"] }
+      ]
     },
     {
-      "id": "salons",
-      "label": "Salons",
-      "queries": ["hair salon Cleveland Ohio", "nail salon Cleveland Ohio walk in"]
+      "code": "IE",
+      "country": "Ireland",
+      "currency": "EUR",
+      "locale": "en-IE",
+      "regions": [
+        { "id": "leinster", "name": "Leinster", "cities": ["Dublin", "Kilkenny"] },
+        { "id": "munster", "name": "Munster", "cities": ["Cork", "Limerick", "Waterford"] },
+        { "id": "connacht", "name": "Connacht", "cities": ["Galway", "Sligo"] }
+      ]
     },
     {
-      "id": "gyms",
-      "label": "Gyms",
-      "queries": ["independent gym Cleveland Ohio", "personal training studio Cleveland Ohio"]
+      "code": "AU",
+      "country": "Australia",
+      "currency": "AUD",
+      "locale": "en-AU",
+      "regions": [
+        { "id": "nsw", "name": "New South Wales", "cities": ["Sydney", "Newcastle", "Wollongong"] },
+        { "id": "vic", "name": "Victoria", "cities": ["Melbourne", "Geelong"] },
+        { "id": "qld", "name": "Queensland", "cities": ["Brisbane", "Gold Coast", "Cairns"] },
+        { "id": "wa", "name": "Western Australia", "cities": ["Perth"] },
+        { "id": "sa", "name": "South Australia", "cities": ["Adelaide"] }
+      ]
     },
     {
-      "id": "auto repair",
-      "label": "Auto repair",
-      "queries": ["auto repair shop Cleveland Ohio", "mechanic Cleveland Ohio family owned"]
-    },
-    {
-      "id": "plumbers",
-      "label": "Plumbers",
-      "queries": ["plumber Cleveland Ohio", "emergency plumber Cleveland Ohio local"]
-    },
-    {
-      "id": "dentists",
-      "label": "Dentists",
-      "queries": ["dentist Cleveland Ohio practice", "family dental office Cleveland Ohio"]
-    },
-    {
-      "id": "cleaning",
-      "label": "Cleaning",
-      "queries": ["house cleaning service Cleveland Ohio", "commercial cleaning Cleveland Ohio small business"]
-    },
-    {
-      "id": "landscaping",
-      "label": "Landscaping",
-      "queries": ["landscaping company Cleveland Ohio", "lawn care Cleveland Ohio local"]
-    },
-    {
-      "id": "tattoo",
-      "label": "Tattoo",
-      "queries": ["tattoo shop Cleveland Ohio", "tattoo studio Cleveland Ohio walk in"]
-    },
-    {
-      "id": "pet care",
-      "label": "Pet care",
-      "queries": ["dog groomer Cleveland Ohio", "pet boarding Cleveland Ohio local"]
-    },
-    {
-      "id": "bakeries",
-      "label": "Bakeries",
-      "queries": ["bakery Cleveland Ohio", "family bakery Cleveland Ohio custom cakes"]
-    },
-    {
-      "id": "contractors",
-      "label": "Contractors",
-      "queries": ["general contractor Cleveland Ohio", "remodeling contractor Cleveland Ohio small business"]
+      "code": "NZ",
+      "country": "New Zealand",
+      "currency": "NZD",
+      "locale": "en-NZ",
+      "regions": [
+        { "id": "north", "name": "North Island", "cities": ["Auckland", "Wellington", "Hamilton", "Tauranga"] },
+        { "id": "south", "name": "South Island", "cities": ["Christchurch", "Dunedin", "Queenstown"] }
+      ]
     }
   ],
-  "neighborhoods": [
-    "Ohio City",
-    "Tremont",
-    "Detroit-Shoreway",
-    "Gordon Square",
-    "Downtown",
-    "Kamm's Corners",
-    "West Park",
-    "Old Brooklyn",
-    "Brooklyn Centre",
-    "Clark-Fulton",
-    "Collinwood",
-    "Glenville",
-    "Hough",
-    "Shaker Heights",
-    "Lakewood",
-    "Cleveland Heights",
-    "Parma",
-    "Euclid"
+  "categories": [
+    { "id": "restaurants", "label": "Restaurants", "queries": ["family restaurant", "new restaurant opening", "small restaurant with no website"] },
+    { "id": "cafes", "label": "Cafes", "queries": ["independent coffee shop", "new cafe opening"] },
+    { "id": "barbers", "label": "Barbers", "queries": ["barber shop", "barber shop booking by phone"] },
+    { "id": "salons", "label": "Salons", "queries": ["hair salon", "nail salon"] },
+    { "id": "gyms", "label": "Gyms", "queries": ["independent gym", "personal training studio"] },
+    { "id": "auto repair", "label": "Auto repair", "queries": ["auto repair shop", "family run mechanic"] },
+    { "id": "plumbers", "label": "Plumbers", "queries": ["local plumber", "plumbing and heating service"] },
+    { "id": "dentists", "label": "Dentists", "queries": ["family dental practice", "dentist office"] },
+    { "id": "cleaning", "label": "Cleaning", "queries": ["house cleaning service", "commercial cleaning company"] },
+    { "id": "landscaping", "label": "Landscaping", "queries": ["landscaping company", "lawn care service"] },
+    { "id": "tattoo", "label": "Tattoo", "queries": ["tattoo shop", "tattoo studio walk in"] },
+    { "id": "pet care", "label": "Pet care", "queries": ["dog groomer", "pet boarding kennel"] },
+    { "id": "bakeries", "label": "Bakeries", "queries": ["family bakery", "cake shop"] },
+    { "id": "contractors", "label": "Contractors", "queries": ["general contractor", "home remodeling contractor"] }
   ],
   "directoryHosts": [
-    "yelp.com",
-    "facebook.com",
-    "instagram.com",
-    "google.com",
-    "goo.gl",
-    "tripadvisor.com",
-    "yellowpages.com",
-    "mapquest.com",
-    "birdeye.com",
-    "expertise.com",
-    "thumbtack.com",
-    "angi.com",
-    "nextdoor.com",
-    "doordash.com",
-    "ubereats.com",
-    "grubhub.com",
-    "opentable.com",
-    "restaurantji.com",
-    "menupix.com",
-    "zomato.com",
-    "foursquare.com",
-    "manta.com",
-    "chamberofcommerce.com",
-    "bbb.org",
-    "healthgrades.com",
-    "zocdoc.com",
-    "yellowbook.com",
-    "superpages.com",
-    "citysearch.com",
-    "patch.com",
-    "cleveland.com",
-    "news5cleveland.com",
-    "wkyc.com",
-    "ideastream.org",
-    "crainscleveland.com",
-    "clevescene.com",
-    "wikipedia.org",
-    "reddit.com"
-  ]
+    "yelp.com", "yelp.ca", "yelp.co.uk", "facebook.com", "instagram.com", "google.com", "goo.gl", "google.co.uk",
+    "maps.google.com", "tripadvisor.com", "tripadvisor.co.uk", "yellowpages.com", "yellowpages.ca", "yell.com",
+    "mapquest.com", "birdeye.com", "expertise.com", "thumbtack.com", "angi.com", "nextdoor.com", "doordash.com",
+    "ubereats.com", "grubhub.com", "just-eat.co.uk", "menulog.com.au", "opentable.com",
+    "restaurantji.com", "menupix.com", "zomato.com", "foursquare.com", "manta.com", "chamberofcommerce.com",
+    "bbb.org", "healthgrades.com", "zocdoc.com", "yellowbook.com", "superpages.com", "citysearch.com",
+    "patch.com", "wikipedia.org", "reddit.com", "tiktok.com", "youtube.com", "pinterest.com", "x.com",
+    "twitter.com", "linkedin.com", "trip.com", "booking.com", "expedia.com", "airbnb.com",
+    "ohiocoffeeclub.com", "weddingrule.com", "autorepairscore.com", "dentalnpi.com", "nears.me", "roastlocal.com",
+    "thisiscleveland.com", "cleveland.com", "news5cleveland.com", "wkyc.com", "ideastream.org", "crainscleveland.com",
+    "clevescene.com", "local.yahoo.com", "yahoo.com", "bing.com", "duckduckgo.com", "apple.com", "amazon.com",
+    "havenservices.com", "homeadvisor.com", "houzz.com", "porch.com", "networx.com", "buildzoom.com",
+    "threebestrated.com", "threebestrated.ca", "threebestrated.co.uk", "cylex", "hotfrog", "brownbook.net",
+    "storeboard.com", "opendi", "tuugo", "nicelocal", "trustpilot.com", "glassdoor.com", "indeed.com",
+    "medium.com", "substack.com", "quora.com", "tumblr.com", "blogspot.com", "godaddysites.com",
+    "tock.com", "resy.com", "sevenrooms.com", "fresha.com", "styleseat.com", "booksy.com",
+    "vagaro.com", "schedulicity.com", "mindbodyonline.com", "classpass.com", "gympass.com", "wellness.com",
+    "lawyers.com", "avvo.com", "justia.com", "findlaw.com", "ratemds.com", "vitals.com", "webmd.com",
+    "allmenus.com", "singleplatform.com", "getepic.com", "nutritionix.com", "allbiz.com",
+    "kompass.com", "dnb.com", "zoominfo.com", "crunchbase.com", "apollo.io", "clutch.co",
+    "yellow.place", "canada247.info", "411.ca", "britishlisted.com", "freeindex.co.uk",
+    "yelp.ie", "goldenpages.ie", "yellowpages.ie", "yell.ie", "yellowpages.com.au",
+    "truelocal.com.au", "oneflare.com.au", "hipages.com.au", "localsearch.com.au",
+    "yellow.co.nz", "nzlocalist.co.nz", "finda.co.nz", "neighbourly.co.nz", "trademe.co.nz"
+  ],
+  "notes": "US starts with Ohio, then the rest. Markets rotate by day so one day is mixed. Quality rules live in config/rules.json."
 }

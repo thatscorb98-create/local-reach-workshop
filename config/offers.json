@@ -1,4 +1,10 @@
 {
+  "version": "3.0.0",
+  "pricing": {
+    "symbols": { "USD": "$", "CAD": "CA$", "GBP": "£", "EUR": "€", "AUD": "A$", "NZD": "NZ$" },
+    "defaultCurrency": "USD",
+    "floorPct": 0.7
+  },
   "offers": [
     {
       "id": "website",
@@ -8,6 +14,7 @@
       "priceNote": "one time",
       "pitch": "A one-page site that shows your hours, your services and a call button, and reads well on a phone.",
       "deliverable": "One-page website preview",
+      "prices": { "USD": 349, "CAD": 479, "GBP": 279, "EUR": 329, "AUD": 529, "NZD": 579 },
       "form": {
         "detail1Label": "What should the page say first?",
         "detail1Placeholder": "e.g. Fresh bread every morning, 7am",
@@ -23,6 +30,7 @@
       "priceNote": "one time for a full pass",
       "pitch": "A full pass of owner replies on your Google reviews, written in your voice.",
       "deliverable": "Sample Google review replies",
+      "prices": { "USD": 99, "CAD": 139, "GBP": 79, "EUR": 89, "AUD": 149, "NZD": 159 },
       "form": {
         "detail1Label": "Tone you want",
         "detail1Placeholder": "e.g. warm and short",
@@ -38,6 +46,7 @@
       "priceNote": "per month",
       "pitch": "Two posts a week, photos from your work, and replies to comments.",
       "deliverable": "One-page social plan",
+      "prices": { "USD": 199, "CAD": 269, "GBP": 159, "EUR": 189, "AUD": 299, "NZD": 329 },
       "form": {
         "detail1Label": "What do you want more of?",
         "detail1Placeholder": "e.g. weekday lunch orders",
@@ -53,6 +62,7 @@
       "priceNote": "starting price",
       "pitch": "A simple logo, colour set, sign layout and post templates that match.",
       "deliverable": "Design and branding sheet",
+      "prices": { "USD": 149, "CAD": 199, "GBP": 119, "EUR": 139, "AUD": 229, "NZD": 249 },
       "form": {
         "detail1Label": "What the brand should feel like",
         "detail1Placeholder": "e.g. friendly, old-school hardware",
