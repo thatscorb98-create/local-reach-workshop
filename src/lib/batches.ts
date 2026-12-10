@@ -4,6 +4,8 @@ import { buildDraft, buildFollowUpDraft, checkEmail } from './emails';
 import { dailyPlan, hasVerifiedEmail } from './channels';
 import { rulesConfig } from './rules';
 import { holdReason } from './observation';
+import { FIXTURE_REFUSAL, isFixtureLead } from './fixtures';
+import { recentUses, varietyConflict, varietyIssues } from './variety';
 
 export interface EmailRow {
   lead: Lead;
@@ -44,6 +46,7 @@ export function followUpDueAt(lead: Lead): Date | null {
 // Returns null only when this lead may receive an email today. Anything else
 // is a human-readable reason it is held.
 export function emailEligibility(lead: Lead, now = new Date()): string | null {
+  if (isFixtureLead(lead)) return FIXTURE_REFUSAL;
   if (lead.doNotContact || lead.status === 'opted_out') return 'Do not contact';
   if (lead.status === 'replied') return 'Replied — no more email';
   if (lead.status === 'bounced') return 'Bounced';
@@ -74,11 +77,11 @@ function byScore(a: Lead, b: Lead): number {
 // send, and the batch cannot send an email the plan did not list.
 export function planFor(leads: Lead[], now = new Date()): ChannelPlan {
   const ordered = [...leads].sort(byScore);
-  // A call is planned from the cool band up (50), so a map lead with a phone
-  // and no website reaches the call queue. The 20-slot cap still applies.
-  const queueMin = scoringConfig.bands.find((b) => b.id === 'cool')?.min ?? rulesConfig.callSheet.warmMin;
   return dailyPlan(ordered, rulesConfig.channels.planLimit, {
     channelAllowed: (lead, channel) => {
+      // A call is planned from the cool band up (50), so a map lead with a
+      // phone and no website reaches the queue. The 20-slot cap still applies.
+      const queueMin = scoringConfig.bands.find((b) => b.id === 'cool')?.min ?? rulesConfig.callSheet.warmMin;
       if (channel === 'call') return scoreLead(lead).score >= queueMin;
       if (channel === 'email') return emailEligibility(lead, now) === null;
       return true;
@@ -104,24 +107,41 @@ export function emailQueue(
 }
 
 export function emailRows(leads: Lead[], sent: { leadId: string; date: string; at: string; kind?: EmailKind }[], date: string, variants: Record<string, number>): EmailRow[] {
-  return emailQueue(leads, sent, date).map(({ lead, kind }) => {
+  // The seven day history of the trade groups, read from the leads themselves.
+  const recent = recentUses(leads);
+  // Drafts build in order, so each one sees the picks already made in this batch.
+  const used = [...recent];
+  const rows: EmailRow[] = emailQueue(leads, sent, date).map(({ lead, kind }) => {
     const offer = scoreLead(lead).bestOffer;
     const draft =
       kind === 'first'
-        ? buildDraft(lead, offer, emailConfig, variants[lead.id] ?? 0, scoringConfig.thresholds.manyUnanswered)
+        ? buildDraft(lead, offer, emailConfig, variants[lead.id] ?? 0, scoringConfig.thresholds.manyUnanswered, used)
         : buildFollowUpDraft(lead, offer, emailConfig, scoringConfig.thresholds.manyUnanswered);
     const sentAt = [...sent].reverse().find((s) => s.leadId === lead.id)?.at;
     if (!draft) {
-      return {
-        lead,
-        kind,
-        draft: null,
-        check: heldFor(holdReason(lead)),
-        sentAt,
-      };
+      return { lead, kind, draft: null, check: heldFor(holdReason(lead)), sentAt };
     }
-    return { lead, kind, draft, check: checkEmail(draft, lead, offer, emailConfig), sentAt };
+    let check = checkEmail(draft, lead, offer, emailConfig);
+    if (draft.variety) {
+      const conflict = varietyConflict(draft.variety, used);
+      used.push({ ...draft.variety, at: new Date().toISOString(), subject: draft.subject });
+      if (conflict.length) check = { ok: false, failures: [`Variety gate: ${conflict.join('; ')}.`], words: check.words };
+    }
+    return { lead, kind, draft, check, sentAt };
   });
+
+  // Two emails in one trade group must not read the same. The gate marks every
+  // row it names, so neither one is sent.
+  const issues = varietyIssues(rows.map((row) => ({ lead: row.lead, draft: row.draft })), new Date(), leads);
+  if (issues.length) {
+    for (const row of rows) {
+      if (!row.draft) continue;
+      const mine = issues.filter((issue) => issue.includes(row.lead.business));
+      if (!mine.length) continue;
+      row.check = { ok: false, failures: [`Variety gate: ${mine.join(' ')}`], words: row.check.words };
+    }
+  }
+  return rows;
 }
 
 export function callsBatch(leads: Lead[], date: string, sent: { leadId: string }[]): Lead[] {
@@ -147,7 +167,7 @@ export function callScript(lead: Lead): string {
     outdated: 'your website looks out of date next to other local sites',
     not_mobile: 'your website is hard to use on a phone',
     ok: 'your website is in good shape',
-    unknown: 'I could not find a website for you in the listing',
+    unknown: 'I could not tell from the search results how your website is doing',
   };
   const g = lead.google;
   const lines = [`Hi, this is Corbin from Local Reach Workshop. Is this a good time to talk about ${lead.business}?`];
