@@ -14,6 +14,7 @@ import { LeadProfilePage } from './pages/LeadProfile';
 import { CallQueuePage } from './pages/CallQueue';
 import { configIssues } from './lib/rules';
 import { DashApp } from './dash/DashApp';
+import { saveSession, takeLinkTokens } from './lib/dash/auth';
 
 const tabs = [
   { path: '/today', label: 'Today' },
@@ -25,6 +26,14 @@ const tabs = [
 ];
 
 export default function App() {
+  // The sign-in link comes back as a bare fragment (#access_token=…), so the
+  // tokens must be read before any route is chosen. This runs once, puts the
+  // page on the dashboard route and drops the tokens from the address bar.
+  const [link] = useState(() => {
+    const found = takeLinkTokens();
+    if (found.session) saveSession(found.session);
+    return found;
+  });
   const [path, setPath] = useState(currentPath());
   const state = useAppState();
   const segments = path.split('/').filter(Boolean);
@@ -64,7 +73,7 @@ export default function App() {
     };
   }, []);
 
-  if (page === 'app') return <DashApp rest={segments.slice(1)} />;
+  if (page === 'app') return <DashApp rest={segments.slice(1)} linkError={link.error} />;
 
   if (configConflicts.length) {
     return (

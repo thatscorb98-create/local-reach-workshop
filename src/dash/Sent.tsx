@@ -9,7 +9,7 @@ export function Sent({ range, data }: { range: 'today' | 'week'; data: DashData 
     start.setDate(start.getDate() - day);
   }
   start.setHours(0, 0, 0, 0);
-  const rows = data.sent.filter((row) => row.sent_at && new Date(row.sent_at).getTime() >= start.getTime());
+  const rows = data.sent.filter((row) => row.at && new Date(row.at).getTime() >= start.getTime());
 
   return (
     <div className="dash-shell">
@@ -22,7 +22,7 @@ export function Sent({ range, data }: { range: 'today' | 'week'; data: DashData 
           <div className="dash-list-item" key={row.id}>
             <div className="title">{row.subject || 'No subject'}</div>
             <div className="dash-meta">
-              {row.sent_at ? new Date(row.sent_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}
+              {row.at ? new Date(row.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}
             </div>
           </div>
         ))

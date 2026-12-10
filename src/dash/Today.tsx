@@ -16,8 +16,8 @@ export function Today({ data, signedInAs, onSignOut }: { data: DashData; signedI
   const queue = callQueue(data.leads, data.calls, data.deals);
   const todayKey = new Date().toLocaleDateString('en-CA');
   const weekStart = startOfWeek().getTime();
-  const sentToday = data.sent.filter((s) => s.sent_at && new Date(s.sent_at).toLocaleDateString('en-CA') === todayKey).length;
-  const sentWeek = data.sent.filter((s) => s.sent_at && new Date(s.sent_at).getTime() >= weekStart).length;
+  const sentToday = data.sent.filter((s) => s.at && new Date(s.at).toLocaleDateString('en-CA') === todayKey).length;
+  const sentWeek = data.sent.filter((s) => s.at && new Date(s.at).getTime() >= weekStart).length;
   const waiting = data.replies.filter((r) => !r.handled).length;
   const totals = moneyTotals(data.deals);
 

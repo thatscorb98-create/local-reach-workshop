@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import './dash.css';
-import { activeSession, dashConfigured, loadSession, saveSession, signOut, takeLinkTokens, type Session } from '../lib/dash/auth';
+import { activeSession, dashConfigured, loadSession, signOut, type Session } from '../lib/dash/auth';
 import { dashConfig } from '../lib/dash/config';
 import { useDashData } from './useDashData';
 import { SignIn } from './SignIn';
@@ -20,16 +20,12 @@ const nav = [
 
 const OWNER = dashConfig.signIn.email.toLowerCase();
 
-export function DashApp({ rest }: { rest: string[] }) {
+export function DashApp({ rest, linkError }: { rest: string[]; linkError?: string | null }) {
   const data = useDashData();
   const [session, setSession] = useState<Session | null | 'checking'>('checking');
-  const [linkError, setLinkError] = useState<string | null>(null);
   const view = rest[0] ?? 'today';
 
   useEffect(() => {
-    const link = takeLinkTokens();
-    if (link.session) saveSession(link.session);
-    if (link.error) setLinkError(link.error);
     if (!dashConfigured()) {
       setSession(null);
       return;
@@ -54,7 +50,7 @@ export function DashApp({ rest }: { rest: string[] }) {
   }
 
   if (!signedIn) {
-    return <SignIn error={linkError} onSignedIn={() => activeSession().then(setSession).catch(() => setSession(loadSession()))} />;
+    return <SignIn error={linkError ?? null} onSignedIn={() => activeSession().then(setSession).catch(() => setSession(loadSession()))} />;
   }
 
   if (!owner) {
