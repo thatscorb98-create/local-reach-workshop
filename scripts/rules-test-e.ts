@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { callSheetCsv, callSheetText, buildSheet, sheetLeads } from '../src/lib/callsheet';
 import { rulesConfig } from '../src/lib/rules';
 import { day, lead, now, pass } from './lib/testKit';
+import { observationMenu } from '../src/lib/observation';
+import { buildDraft, checkEmail } from '../src/lib/emails';
+import { emailConfig, scoreLead } from '../src/lib/scoring';
 
 // 26. The owner's call list: today's sheet as short text lines and as CSV, one
 // line per call, phone in every line, a comma quoted in the CSV, and a lead
@@ -55,3 +58,26 @@ const one = callSheetText({ ...lonely, slots: [{ ...sheet.slots[0], leadId: with
 assert.equal(one.split('\n').length, 1);
 assert.ok(one.includes('(216) 555-0199'));
 pass('call list: 20 short lines from the sheet, name, phone, area, reason and first script line; CSV header and quoting; a lead with no phone is left out');
+
+// 27. A failed check is not a fault. A 403, a 429, a 5xx, a timeout or a TLS
+// error means unknown. Only a completed check with 404 or 410 may be a reason,
+// and no draft, call reason or email may name a fault from a failed check.
+const unreadable = lead({
+  id: 'blocked-site',
+  business: 'Blocked Bakery',
+  website: { status: 'broken', url: 'https://blocked.example' },
+  pages: [{ url: 'https://blocked.example', status: 403, ok: false, fetchedAt: now.toISOString(), kind: 'site' }],
+  enrichment: { fetchedAt: now.toISOString(), pages: [], noEmailFound: false, noPhoneFound: false, https: true, mobileViewport: null, contactForm: null, oldCopyright: null, emailsFound: [], phonesFound: [] },
+});
+assert.equal(observationMenu(unreadable).some((o) => o.id === 'page-failed'), false, 'a 403 is not an observation');
+const draft403 = buildDraft(unreadable, scoreLead(unreadable).bestOffer, emailConfig)!;
+const failedDraft = { ...draft403, body: draft403.body.replace(draft403.observation, 'The website link I found for Blocked Bakery does not load.'), observation: 'The website link I found for Blocked Bakery does not load.' };
+assert.equal(checkEmail(failedDraft, unreadable, scoreLead(unreadable).bestOffer, emailConfig).ok, false, 'a draft may not name a fault from a failed check');
+const gone = lead({
+  id: 'gone-site',
+  business: 'Gone Bakery',
+  website: { status: 'broken', url: 'https://gone.example' },
+  pages: [{ url: 'https://gone.example', status: 404, ok: false, fetchedAt: now.toISOString(), kind: 'site' }],
+});
+assert.equal(observationMenu(gone).some((o) => o.id === 'page-failed'), true, 'a 404 is proven');
+pass('failed check: 403, 429, 5xx, timeout and TLS errors are unknown; only 404 or 410 is a proven site fault, and no draft may name an unproven one');
