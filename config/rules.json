@@ -1,8 +1,20 @@
 {
-  "version": "5.0.0",
+  "version": "6.0.0",
   "channels": {
     "order": { "call": 100, "form": 90, "email": 80, "social": 60 },
     "planLimit": 50
+  },
+  "search": {
+    "order": ["ddg", "tavily", "bing"],
+    "resultsPerPage": 20,
+    "delayMinMs": 1500,
+    "delayMaxMs": 2000,
+    "maxTries": 3,
+    "backoffMs": 4000,
+    "timeoutMs": 20000,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "hardStopOnBlock": true,
+    "tavilyKeyEnv": "TAVILY_API_KEY"
   },
   "moneyModel": {
     "doorOffer": "website",
@@ -43,7 +55,8 @@
       "car", "auto", "repair", "tyre", "tire", "garage", "mechanic", "panel", "body",
       "apartment", "house", "home", "office", "commercial", "carpet", "window", "gutter", "cleaning",
       "plumber", "plumbing", "electrician", "electrical", "locksmith", "roofing", "painter", "landscaping",
-      "dentist", "dental", "doctor", "clinic", "physio", "chiropractor", "vet", "veterinary",
+      "dentist", "dentists", "dental", "doctor", "clinic", "physio", "chiropractor", "vet", "veterinary",
+      "garden", "gardeners", "gardening", "maintenance", "cakes", "cleaners", "news", "world", "watch", "live",
       "cafe", "coffee", "restaurant", "bakery", "baker", "takeaway", "pizza", "bar", "pub",
       "gym", "fitness", "yoga", "pilates", "tattoo", "groomer", "grooming", "pet", "dog",
       "store", "shop", "services", "service", "solutions", "company", "contractor", "specialist", "centre", "center",
