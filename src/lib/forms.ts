@@ -160,13 +160,17 @@ export function fillForm(form: ParsedForm, values: FormValues): Record<string, s
   return out;
 }
 
-// Only a page that says the message arrived counts. A plain 200 does not.
-export function successSignal(finalUrl: string, html: string, status: number | null): boolean {
+// Only a page that says the message arrived counts. A plain 200 does not, and a
+// phrase that is already on the page before the submit does not either.
+export function successSignal(finalUrl: string, html: string, status: number | null, before = ''): boolean {
   if (status !== null && status >= 400) return false;
   const url = finalUrl.toLowerCase();
-  if (/thank|thanks|success|received|submitted|sent/.test(url)) return true;
+  if (/thank-you|thanks|success|received|submitted|message-sent/.test(url)) return true;
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
-  return /(thank you|thanks for|we('|)ve received|we have received|message (was )?sent|successfully submitted|we will be in touch shortly)/.test(text);
+  const same = before.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+  const signal = /(thank you for (your|contacting|reaching)|thanks for (your|the) (message|note|enquiry|inquiry|email)|we('|)ve received your|we have received your|your message has been sent|message (was |has been )?sent successfully|successfully submitted|we('|)ll be in touch|we will get back to you)/.exec(text);
+  if (!signal) return false;
+  return !same.includes(signal[0]);
 }
 
 export function messageWords(message: string): number {
