@@ -35,13 +35,25 @@
         "id": "website-a",
         "subject": "A simple website for {{business}}",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one simple thing for local businesses: a one-page site with your hours, services and a call button, built for a phone. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a preview with your name on it before you decide.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "website", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "website",
+          "offer",
+          "price"
+        ]
       },
       {
         "id": "website-b",
         "subject": "{{business}} — a site that works on a phone",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I build one-page sites for local shops. For {{business}} that means your hours, what you sell and a call button, on a page that loads fast on a phone. The build is {{price}}, {{priceNote}}. {{monthly}}{{demo}}The first preview is free, with your name on it.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "website", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "website",
+          "offer",
+          "price"
+        ]
       }
     ],
     "reviews": [
@@ -49,13 +61,25 @@
         "id": "reviews-a",
         "subject": "Your Google reviews at {{business}}",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I write owner replies to Google reviews for local businesses. Each reply sounds like you and handles a hard review without arguing. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send three sample replies for {{business}} first, so you can see the voice.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "unanswered",
+          "offer",
+          "price"
+        ]
       },
       {
         "id": "reviews-b",
         "subject": "Replying to reviews at {{business}}",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I do review reply work for local businesses: a reply on each review, in your voice, short and polite. It costs {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can write three sample replies from your real reviews and send them over first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "unanswered",
+          "offer",
+          "price"
+        ]
       }
     ],
     "social": [
@@ -63,13 +87,25 @@
         "id": "social-a",
         "subject": "Social posts for {{business}}",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I run the social account for local shops: two posts a week, photos of your work, and replies to comments. The plan is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a one-page plan for {{business}} before you decide, and you keep it either way.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "social", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "social",
+          "offer",
+          "price"
+        ]
       },
       {
         "id": "social-b",
         "subject": "{{business}} — two posts a week",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I handle the social media for small businesses. That is two posts a week, photos from your shop, and comments answered, for {{price}} {{priceNote}}. {{monthly}}{{demo}}I can put a one-page plan together for {{business}} and send it first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "social", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "social",
+          "offer",
+          "price"
+        ]
       }
     ],
     "design": [
@@ -77,13 +113,25 @@
         "id": "design-a",
         "subject": "A cleaner look for {{business}}",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I do one piece of design work for small businesses: a simple logo, a colour set and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet for {{business}} first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "branding", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "branding",
+          "offer",
+          "price"
+        ]
       },
       {
         "id": "design-b",
         "subject": "Colours and a logo for {{business}}",
         "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one design set for local businesses: a logo, a colour set and a sign layout. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send one page with the colours and type for {{business}} first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-        "facts": ["business", "neighborhood", "branding", "offer", "price"]
+        "facts": [
+          "business",
+          "neighborhood",
+          "branding",
+          "offer",
+          "price"
+        ]
       }
     ]
   },
@@ -91,7 +139,11 @@
     "id": "follow-up-a",
     "subject": "One more note about {{business}}",
     "body": "Hi — a short follow-up on my note about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I can still put a preview together for {{business}} before you decide. The {{offer}} work is {{price}} {{priceNote}}, and the preview is free either way. {{monthly}}{{demo}}No list of services: one thing at one price.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
-    "facts": ["business", "observation", "offer"]
+    "facts": [
+      "business",
+      "observation",
+      "offer"
+    ]
   },
   "reply": {
     "thanks": "Thanks for writing back about {{business}}.",
@@ -101,7 +153,11 @@
     "signOff": "Corbin"
   },
   "send": {
-    "providerOrder": ["agentmail", "resend", "smtp"],
+    "providerOrder": [
+      "agentmail",
+      "resend",
+      "smtp"
+    ],
     "fromNameEnv": "MAIL_FROM_NAME",
     "fromEmailEnv": "MAIL_FROM_EMAIL",
     "replyToEnv": "MAIL_REPLY_TO"
@@ -120,19 +176,45 @@
       "old-copyright"
     ],
     "observationOffers": {
-      "no-website": ["website"],
-      "no-email": ["website"],
-      "not-https": ["website"],
-      "old-copyright": ["website"],
-      "no-mobile": ["website"],
-      "no-form": ["website"],
-      "phone-only-booking": ["website"],
-      "no-hours": ["website"],
-      "page-failed": ["website"],
-      "facebook-only": ["social"],
-      "no-reviews": ["reviews"],
-      "unanswered-reviews": ["reviews"],
-      "no-photos": ["design"]
+      "no-website": [
+        "website"
+      ],
+      "no-email": [
+        "website"
+      ],
+      "not-https": [
+        "website"
+      ],
+      "old-copyright": [
+        "website"
+      ],
+      "no-mobile": [
+        "website"
+      ],
+      "no-form": [
+        "website"
+      ],
+      "phone-only-booking": [
+        "website"
+      ],
+      "no-hours": [
+        "website"
+      ],
+      "page-failed": [
+        "website"
+      ],
+      "facebook-only": [
+        "social"
+      ],
+      "no-reviews": [
+        "reviews"
+      ],
+      "unanswered-reviews": [
+        "reviews"
+      ],
+      "no-photos": [
+        "design"
+      ]
     },
     "asks": {
       "call": "Would a short call this week help you decide?",
@@ -148,92 +230,274 @@
     "groups": {
       "food": {
         "label": "food and drink",
-        "categories": ["baker", "cafe", "restaurant", "deli", "pizza", "coffee", "bar ", "pub", "food"],
-        "openings": [
-          { "id": "food-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "food-2", "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} places to eat." },
-          { "id": "food-3", "text": "Hi, a short note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "baker",
+          "cafe",
+          "restaurant",
+          "deli",
+          "pizza",
+          "coffee",
+          "bar ",
+          "pub",
+          "food"
         ],
-        "offers": ["design", "reviews", "social", "website"]
+        "openings": [
+          {
+            "id": "food-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "food-2",
+            "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} places to eat."
+          },
+          {
+            "id": "food-3",
+            "text": "Hi, a short note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "design",
+          "reviews",
+          "social",
+          "website"
+        ]
       },
       "personal": {
         "label": "personal care",
-        "categories": ["salon", "barber", "beauty", "nail", "hair", "spa"],
-        "openings": [
-          { "id": "personal-1", "text": "Hi, a note about {{business}} in {{neighborhood}}." },
-          { "id": "personal-2", "text": "Hello, I saw {{business}} in {{neighborhood}}." },
-          { "id": "personal-3", "text": "Hi, a quick note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "salon",
+          "barber",
+          "beauty",
+          "nail",
+          "hair",
+          "spa"
         ],
-        "offers": ["design", "reviews", "social", "website"]
+        "openings": [
+          {
+            "id": "personal-1",
+            "text": "Hi, a note about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "personal-2",
+            "text": "Hello, I saw {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "personal-3",
+            "text": "Hi, a quick note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "design",
+          "reviews",
+          "social",
+          "website"
+        ]
       },
       "fitness": {
         "label": "fitness",
-        "categories": ["gym", "fitness", "yoga", "pilates", "martial", "climb", "box"],
-        "openings": [
-          { "id": "fitness-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "fitness-2", "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} gyms." },
-          { "id": "fitness-3", "text": "Hi, a short note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "gym",
+          "fitness",
+          "yoga",
+          "pilates",
+          "martial",
+          "climb",
+          "box"
         ],
-        "offers": ["reviews", "social", "design", "website"]
+        "openings": [
+          {
+            "id": "fitness-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "fitness-2",
+            "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} gyms."
+          },
+          {
+            "id": "fitness-3",
+            "text": "Hi, a short note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "reviews",
+          "social",
+          "design",
+          "website"
+        ]
       },
       "pet": {
         "label": "pet",
-        "categories": ["pet", "dog", "vet", "groom", "kennel", "animal"],
-        "openings": [
-          { "id": "pet-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "pet-2", "text": "Hello, I found {{business}} while looking at {{neighborhood}} pet services." },
-          { "id": "pet-3", "text": "Hi, a quick note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "pet",
+          "dog",
+          "vet",
+          "groom",
+          "kennel",
+          "animal"
         ],
-        "offers": ["website", "reviews", "social", "design"]
+        "openings": [
+          {
+            "id": "pet-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "pet-2",
+            "text": "Hello, I found {{business}} while looking at {{neighborhood}} pet services."
+          },
+          {
+            "id": "pet-3",
+            "text": "Hi, a quick note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "website",
+          "reviews",
+          "social",
+          "design"
+        ]
       },
       "home": {
         "label": "home services",
-        "categories": ["home services", "roofer", "plumb", "electric", "roof", "landscap", "contractor", "clean", "handy", "hvac", "paint"],
-        "openings": [
-          { "id": "home-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "home-2", "text": "Hello, I found {{business}} while looking for {{neighborhood}} trades." },
-          { "id": "home-3", "text": "Hi, a short note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "home services",
+          "roofer",
+          "plumb",
+          "electric",
+          "roof",
+          "landscap",
+          "contractor",
+          "clean",
+          "handy",
+          "hvac",
+          "paint"
         ],
-        "offers": ["website", "reviews", "design", "social"]
+        "openings": [
+          {
+            "id": "home-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "home-2",
+            "text": "Hello, I found {{business}} while looking for {{neighborhood}} trades."
+          },
+          {
+            "id": "home-3",
+            "text": "Hi, a short note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "website",
+          "reviews",
+          "design",
+          "social"
+        ]
       },
       "retail": {
         "label": "retail",
-        "categories": ["shop", "store", "florist", "hardware", "laundr", "dry clean", "retail", "market"],
-        "openings": [
-          { "id": "retail-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "retail-2", "text": "Hello, a short note about {{business}} in {{neighborhood}}." },
-          { "id": "retail-3", "text": "Hi, a quick note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "shop",
+          "store",
+          "florist",
+          "hardware",
+          "laundr",
+          "dry clean",
+          "retail",
+          "market"
         ],
-        "offers": ["design", "reviews", "social", "website"]
+        "openings": [
+          {
+            "id": "retail-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "retail-2",
+            "text": "Hello, a short note about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "retail-3",
+            "text": "Hi, a quick note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "design",
+          "reviews",
+          "social",
+          "website"
+        ]
       },
       "health": {
         "label": "health",
-        "categories": ["dent", "chiro", "clinic", "doctor", "physio", "health", "medical"],
-        "openings": [
-          { "id": "health-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "health-2", "text": "Hello, I saw {{business}} while checking {{neighborhood}} clinics." },
-          { "id": "health-3", "text": "Hi, a short note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "dent",
+          "chiro",
+          "clinic",
+          "doctor",
+          "physio",
+          "health",
+          "medical"
         ],
-        "offers": ["website", "reviews", "design", "social"]
+        "openings": [
+          {
+            "id": "health-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "health-2",
+            "text": "Hello, I saw {{business}} while checking {{neighborhood}} clinics."
+          },
+          {
+            "id": "health-3",
+            "text": "Hi, a short note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "website",
+          "reviews",
+          "design",
+          "social"
+        ]
       },
       "auto": {
         "label": "auto",
-        "categories": ["auto", "tire shop", "tyre shop", "tire", "tyre", "mechanic", "car ", "garage"],
-        "openings": [
-          { "id": "auto-1", "text": "Hi, I am writing about {{business}} in {{neighborhood}}." },
-          { "id": "auto-2", "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} garages." },
-          { "id": "auto-3", "text": "Hi, a quick note about {{business}} in {{neighborhood}}." }
+        "categories": [
+          "auto",
+          "tire shop",
+          "tyre shop",
+          "tire",
+          "tyre",
+          "mechanic",
+          "car ",
+          "garage"
         ],
-        "offers": ["website", "reviews", "social", "design"]
+        "openings": [
+          {
+            "id": "auto-1",
+            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+          },
+          {
+            "id": "auto-2",
+            "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} garages."
+          },
+          {
+            "id": "auto-3",
+            "text": "Hi, a quick note about {{business}} in {{neighborhood}}."
+          }
+        ],
+        "offers": [
+          "website",
+          "reviews",
+          "social",
+          "design"
+        ]
       }
     },
     "subjects": [
       "A cleaner look for {{business}}",
-      "{{business}} in {{neighborhood}}",
+      "About {{business}}",
       "A quick note for {{business}}",
       "About {{business}} and your site",
       "{{business}}: one small fix",
-      "A note for {{business}} in {{neighborhood}}"
+      "A note about {{business}}"
     ]
   }
 }
