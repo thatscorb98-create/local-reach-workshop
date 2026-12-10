@@ -1,7 +1,9 @@
-import type { EmailCheck, EmailDraft, EmailKind, Lead } from './types';
+import type { ChannelPlan, EmailCheck, EmailDraft, EmailKind, Lead } from './types';
 import { emailConfig, scoreLead, scoringConfig } from './scoring';
 import { buildDraft, buildFollowUpDraft, checkEmail } from './emails';
-import { hasVerifiedEmail } from './channels';
+import { dailyPlan, hasVerifiedEmail } from './channels';
+import { rulesConfig } from './rules';
+import { holdReason } from './observation';
 
 export interface EmailRow {
   lead: Lead;
@@ -67,8 +69,24 @@ function byScore(a: Lead, b: Lead): number {
   return scoreLead(b).score - scoreLead(a).score;
 }
 
-// The day's queue: top first emails, then any follow-ups that are due, inside
-// the same daily cap. Follow-ups wait behind new leads.
+// The day's plan, best lead first. Email rows are exactly the leads that may
+// receive an email today: the plan cannot list an email the batch will not
+// send, and the batch cannot send an email the plan did not list.
+export function planFor(leads: Lead[], now = new Date()): ChannelPlan {
+  const ordered = [...leads].sort(byScore);
+  return dailyPlan(ordered, rulesConfig.channels.planLimit, {
+    channelAllowed: (lead, channel) => {
+      // A call is only planned when the lead earns a place on the call sheet.
+      if (channel === 'call') return scoreLead(lead).score >= rulesConfig.callSheet.warmMin;
+      if (channel === 'email') return emailEligibility(lead, now) === null;
+      return true;
+    },
+    preferred: (lead) => (sendsFor(lead) === 1 ? 'email' : null),
+  });
+}
+
+// The email queue is the plan's email rows, in plan order, inside the daily
+// cap. Follow-ups that are due are already in the plan as email rows.
 export function emailQueue(
   leads: Lead[],
   sent: { leadId: string; date: string }[],
@@ -77,14 +95,10 @@ export function emailQueue(
 ): { lead: Lead; kind: EmailKind }[] {
   const cap = emailConfig.daily.emailCap;
   const sentToday = new Set(sent.filter((s) => s.date === date).map((s) => s.leadId));
-  const eligible = leads.filter((l) => emailEligibility(l, now) === null && !sentToday.has(l.id));
-  const firsts = eligible.filter((l) => sendsFor(l) === 0).sort(byScore).slice(0, cap);
-  const room = Math.max(0, cap - firsts.length);
-  const followUps = eligible
-    .filter((l) => sendsFor(l) === 1)
-    .sort((a, b) => (lastSentFor(a) ?? '').localeCompare(lastSentFor(b) ?? ''))
-    .slice(0, room);
-  return [...firsts, ...followUps].map((lead) => ({ lead, kind: emailKindFor(lead) }));
+  return planFor(leads, now)
+    .rows.filter((row) => row.option.channel === 'email' && !sentToday.has(row.lead.id))
+    .slice(0, cap)
+    .map((row) => ({ lead: row.lead, kind: emailKindFor(row.lead) }));
 }
 
 export function emailRows(leads: Lead[], sent: { leadId: string; date: string; at: string; kind?: EmailKind }[], date: string, variants: Record<string, number>): EmailRow[] {
@@ -100,7 +114,7 @@ export function emailRows(leads: Lead[], sent: { leadId: string; date: string; a
         lead,
         kind,
         draft: null,
-        check: heldFor('No factual observation in this lead’s data, so no email is written.'),
+        check: heldFor(holdReason(lead)),
         sentAt,
       };
     }
