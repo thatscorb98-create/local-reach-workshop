@@ -94,11 +94,12 @@ export interface MoneyModelConfig {
   minMonthsWords: string;
 }
 
-export interface DemoSiteConfig {
-  url: string;
+// One demo per trade group. A lead gets the demo of its own group only.
+// The empty guard stays as a safety net if a URL is removed by mistake.
+export interface DemoSitesConfig {
   note: string;
-  categories: string[];
   placeholder: boolean;
+  groups: Record<string, string>;
 }
 
 export type SearchProvider = 'ddg' | 'tavily' | 'bing';
@@ -123,7 +124,7 @@ export interface RulesConfig {
   channels: ChannelsConfig;
   search: SearchConfig;
   moneyModel: MoneyModelConfig;
-  demoSite: DemoSiteConfig;
+  demoSites: DemoSitesConfig;
   leadQuality: LeadQualityConfig;
   callSheet: CallSheetConfig;
   enrichment: EnrichmentConfig;
