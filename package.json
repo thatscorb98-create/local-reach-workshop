@@ -18,6 +18,7 @@
     "test:mail": "tsx scripts/test-mail.ts",
     "sync:inbox": "tsx scripts/sync-inbox.ts",
     "push:replies": "tsx scripts/push-replies.ts",
+    "push:leads": "tsx scripts/push-leads.ts",
     "summary": "tsx scripts/nightly-summary.ts",
     "report": "tsx scripts/report.ts",
     "call:sheet": "tsx scripts/call-sheet.ts",

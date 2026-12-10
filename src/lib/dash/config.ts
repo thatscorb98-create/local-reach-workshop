@@ -10,6 +10,7 @@ export interface CallOutcome {
   label: string;
   dealStage: string | null;
   close: boolean;
+  leadStatus?: string;
 }
 
 export interface DealStage {

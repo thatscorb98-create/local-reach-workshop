@@ -22,11 +22,11 @@
     "note": "The phone list is the top scored leads with a phone, at most perDay. Raise minScore to 50 to keep only leads above the desk's need gate."
   },
   "callOutcomes": [
-    { "id": "no_answer", "label": "No answer", "dealStage": null, "close": false },
-    { "id": "call_back", "label": "Call back", "dealStage": null, "close": false },
-    { "id": "not_interested", "label": "Not interested", "dealStage": null, "close": true },
-    { "id": "quote", "label": "Wants a quote", "dealStage": "quoted", "close": false },
-    { "id": "sold", "label": "Sold", "dealStage": "won", "close": true }
+    { "id": "no_answer", "label": "No answer", "dealStage": null, "close": false, "leadStatus": "contacted" },
+    { "id": "call_back", "label": "Call back", "dealStage": null, "close": false, "leadStatus": "contacted" },
+    { "id": "not_interested", "label": "Not interested", "dealStage": null, "close": true, "leadStatus": "not_interested" },
+    { "id": "quote", "label": "Wants a quote", "dealStage": "quoted", "close": false, "leadStatus": "contacted" },
+    { "id": "sold", "label": "Sold", "dealStage": "won", "close": true, "leadStatus": "contacted" }
   ],
   "dealStages": [
     { "id": "quoted", "label": "Quoted", "kind": "quoted" },

@@ -2,8 +2,12 @@
 // kept on the phone so the page opens signed in. The anon key is public by
 // design; the database rules, not this file, decide what a signed-in owner can
 // write.
-const URL_BASE = (import.meta.env.VITE_SUPABASE_URL ?? import.meta.env.SUPABASE_URL ?? '').trim().replace(/\/$/, '');
-const ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.SUPABASE_ANON_KEY ?? '').trim();
+// Vite fills import.meta.env in the browser build. The rule tests run in Node,
+// where it does not exist, so guard the read.
+const ENV: Record<string, string | undefined> =
+  typeof import.meta.env === 'undefined' ? {} : (import.meta.env as Record<string, string | undefined>);
+const URL_BASE = (ENV.VITE_SUPABASE_URL ?? ENV.SUPABASE_URL ?? '').trim().replace(/\/$/, '');
+const ANON_KEY = (ENV.VITE_SUPABASE_ANON_KEY ?? ENV.SUPABASE_ANON_KEY ?? '').trim();
 const STORE_KEY = 'lrw.session.v1';
 
 export interface Session {
