@@ -21,6 +21,7 @@
     "report": "tsx scripts/report.ts",
     "call:sheet": "tsx scripts/call-sheet.ts",
     "clean:leads": "tsx scripts/clean-leads.ts",
+    "archive:outside": "tsx scripts/archive-outside-ohio.ts",
     "mark": "node scripts/mark.mjs",
     "send:forms": "tsx scripts/send-forms.ts"
   },

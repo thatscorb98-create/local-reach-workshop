@@ -1,0 +1,26 @@
+{
+  "runAt": "2026-12-10T12:40:00Z",
+  "before": 442,
+  "workingFileAfter": 343,
+  "movedOutsideOhio": 99,
+  "movedByState": { "CO": 76, "GA": 18, "TN": 1, "noStateOnRecord": 4 },
+  "archiveFile": "data/outside-ohio-archived.json",
+  "archiveHolds": 99,
+  "phonesClearedThisPass": 2,
+  "ohioOnly": true,
+  "greaterCleveland": 267,
+  "tradeSplit": {
+    "food": 174,
+    "personal": 54,
+    "auto": 49,
+    "health": 25,
+    "retail": 15,
+    "fitness": 11,
+    "home": 8,
+    "pet": 7
+  },
+  "callSheet": { "size": 20, "ohio": 20, "clevelandAndSuburbs": 13 },
+  "plan": { "emailRows": 12, "queuedToday": 1 },
+  "ruleTestGroups": 34,
+  "note": "Counts only. No business name, phone or address is in this file; the leads, the archive and the call sheet stay local."
+}

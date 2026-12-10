@@ -6,8 +6,9 @@
 // rules-test-d (variety, seven day rotation, fixture gate), rules-test-e (the
 // owner's call list text and CSV), rules-test-f (the form channel), rules-test-g
 // (one demo per trade group), rules-test-h (the offer answers the fact, and an
-// unmatched category gets no draft), rules-test-i (proof of a form submit) and
-// rules-test-j (a lead's city, state and phone must agree).
+// unmatched category gets no draft), rules-test-i (proof of a form submit),
+// rules-test-j (a lead's city, state and phone must agree) and rules-test-k (a
+// town name in two states is resolved by the source address state).
 import { passes } from './lib/testKit';
 import './rules-test-a';
 import './rules-test-b';
@@ -19,6 +20,7 @@ import './rules-test-g';
 import './rules-test-h';
 import './rules-test-i';
 import './rules-test-j';
+import './rules-test-k';
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);
