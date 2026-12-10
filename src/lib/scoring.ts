@@ -14,6 +14,7 @@ import type {
   Weights,
 } from './types';
 import { currencyForLead, floorFor, priceFor, priceLabelFor } from './rules';
+import { hasVerifiedEmail } from './channels';
 
 export const scoringConfig = scoringJson as unknown as ScoringConfig;
 export const offersConfig = offersJson as unknown as OffersConfig;
@@ -51,7 +52,7 @@ export function websiteLabel(lead: Lead): string {
 }
 
 function hasEmail(lead: Lead): boolean {
-  return Boolean(lead.email && lead.email.trim());
+  return hasVerifiedEmail(lead);
 }
 
 function hasPhone(lead: Lead): boolean {
@@ -111,6 +112,7 @@ export function contactValue(lead: Lead): number {
   if (!hasPhone(lead)) lost += 0.3;
   if (lead.hoursListed !== true) lost += 0.2;
   if (hasEmail(lead) && genericInbox(lead.email)) lost += 0.2;
+  if (lead.email && lead.emailStatus !== 'verified') lost += 0.1;
   return Math.max(1 - lost, 0);
 }
 
