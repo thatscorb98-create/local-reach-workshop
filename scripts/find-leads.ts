@@ -9,15 +9,56 @@
 // Safe to re-run: leads merge by name + city, own domain and phone, and send
 // state is never touched. Markets rotate by day (config/leads.json), and every
 // quality rule lives in config/rules.json.
-import { loadEnv, requireValue } from './lib/env.mjs';
+import path from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { loadEnv, requireValue, root } from './lib/env.mjs';
 import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
 import { assertConfig, leadsConfig } from '../src/lib/rules';
-import { dayPlan } from '../src/lib/markets';
-import { assessCandidate, duplicateReason, cleanName, normalizePhone, quality } from './lib/leadQuality';
+import { dayPlan, type SearchPlan } from '../src/lib/markets';
+import {
+  assessCandidate,
+  duplicateReason,
+  cleanName,
+  normalizeName,
+  normalizePhone,
+  isNewsTitle,
+  newsBusinessName,
+  isGenericTitle,
+  quality,
+} from './lib/leadQuality';
 import type { Lead } from '../src/lib/types';
 
 await loadEnv();
 assertConfig();
+
+interface Signal {
+  id: string;
+  business: string;
+  city: string;
+  country: string;
+  countryCode: string;
+  category: string;
+  articleUrl: string;
+  articleTitle: string;
+  seenAt: string;
+  status: 'new' | 'searched' | 'known';
+}
+
+const signalsFile = path.join(root, 'data', 'signals.json');
+
+async function loadSignals(): Promise<Signal[]> {
+  try {
+    const raw = JSON.parse(await readFile(signalsFile, 'utf8')) as Signal[];
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveSignals(signals: Signal[]) {
+  await mkdir(path.dirname(signalsFile), { recursive: true });
+  await writeFile(signalsFile, `${JSON.stringify(signals, null, 2)}\n`, 'utf8');
+}
 
 const flags = new Set(process.argv.slice(2));
 const dryRun = flags.has('--dry-run');
@@ -77,18 +118,6 @@ function phoneFor(sentence: string | null): string | undefined {
     }
   }
   return undefined;
-}
-
-function emailFor(sentence: string | null): string | undefined {
-  if (!sentence) return undefined;
-  const m = sentence.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
-  if (!m) return undefined;
-  const email = m[0].toLowerCase();
-  const local = email.split('@')[0];
-  if (quality.genericInboxPrefixes.includes(local)) return undefined;
-  if (quality.ignoreEmailsLocal.includes(local)) return undefined;
-  if (quality.ignoreEmails.some((d) => email.endsWith(`@${d}`))) return undefined;
-  return email;
 }
 
 function ratingFor(sentence: string | null): number | undefined {
@@ -196,18 +225,69 @@ function mergeFacts(existing: Lead, incoming: Lead): Lead {
 
 const { leads: existingLeads, storage } = await loadLeads();
 const leads: Lead[] = [...existingLeads];
+const signals = await loadSignals();
+const knownNames = new Set(leads.map((l) => `${normalizeName(l.business)}|${l.neighborhood.toLowerCase()}`));
+
+// Article titles are signals, not leads. Keep the business name and the article
+// URL so the next finder run can search for that business by name.
+function rememberSignal(title: string, url: string, plan: SearchPlan) {
+  const business = newsBusinessName(title);
+  if (!business || business.length < 3 || business.length > 60) return;
+  if (isGenericTitle(business)) return;
+  const key = `${normalizeName(business)}|${plan.city.toLowerCase()}`;
+  if (knownNames.has(key)) return;
+  if (signals.some((s) => `${normalizeName(s.business)}|${s.city.toLowerCase()}` === key)) return;
+  signals.push({
+    id: `sig-${slug(business)}-${slug(plan.city)}`,
+    business,
+    city: plan.city,
+    country: plan.country,
+    countryCode: plan.marketCode,
+    category: plan.category,
+    articleUrl: url,
+    articleTitle: title,
+    seenAt: nowIso,
+    status: 'new',
+  });
+}
+
+// Pending signals go first, one plain name search each. This is how a launch
+// story turns into a lead only when the business itself shows up.
+const signalPlans: { plan: SearchPlan; signal: Signal }[] = signals
+  .filter((s) => s.status === 'new')
+  .slice(0, 10)
+  .map((signal) => ({
+    signal,
+    plan: {
+      query: `"${signal.business}" ${signal.city} ${signal.country}`,
+      category: signal.category,
+      categoryId: 'signal',
+      marketCode: signal.countryCode,
+      country: signal.country,
+      currency: leads[0]?.currency ?? 'USD',
+      region: '',
+      city: signal.city,
+    },
+  }));
 const nowIso = now.toISOString();
 const rejected = new Map<string, number>();
 let facts = 0;
 let newLeads = 0;
 let errors = 0;
 
-for (const plan of planned) {
+const runs = [...signalPlans, ...planned.map((plan) => ({ plan, signal: undefined as Signal | undefined }))];
+
+for (const { plan, signal } of runs) {
   try {
     const results = await search(plan.query);
     for (const result of results) {
       const title = String(result.title ?? '');
       const content = String(result.content ?? '');
+      if (isNewsTitle(title)) {
+        rejected.set('news or launch story (saved as a signal)', (rejected.get('news or launch story (saved as a signal)') ?? 0) + 1);
+        rememberSignal(title, result.url, plan);
+        continue;
+      }
       const sentence = cleanName(title) ? factSentence(content, cleanName(title) as string) : null;
       const candidatePhone = phoneFor(sentence);
       const assessment = assessCandidate({ title, url: result.url, content }, candidatePhone);
@@ -228,7 +308,10 @@ for (const plan of planned) {
         google: {},
         social: socialFor(result.url, content),
         branding: {},
-        sources: [{ url: result.url, title: title || undefined, seenAt: nowIso }],
+        sources: [
+          { url: result.url, title: title || undefined, seenAt: nowIso },
+          ...(signal ? [{ url: signal.articleUrl, title: signal.articleTitle, seenAt: signal.seenAt }] : []),
+        ],
         fetchedAt: nowIso,
         source: 'search',
         status: 'new',
@@ -237,9 +320,7 @@ for (const plan of planned) {
         builds: [],
       };
       const phone = candidatePhone;
-      const email = emailFor(sentence);
       if (phone) incoming.phone = phone;
-      if (email) incoming.email = email;
       const rating = ratingFor(sentence);
       const reviews = reviewsFor(sentence);
       const unanswered = unansweredFor(sentence);
@@ -260,7 +341,8 @@ for (const plan of planned) {
         newLeads++;
       }
     }
-    console.log(`  ${results.length} results · ${plan.city} · ${plan.query}`);
+    if (signal) signal.status = 'searched';
+    console.log(`  ${results.length} results · ${plan.city} · ${plan.query}${signal ? ' (signal)' : ''}`);
   } catch (err) {
     errors++;
     console.warn(`  search failed (${plan.query}): ${err instanceof Error ? err.message : err}`);
@@ -276,10 +358,19 @@ if (facts === 0 && errors === planned.length) {
 leads.sort((a, b) => String(a.business).localeCompare(String(b.business)));
 await saveLeads(leads, nowIso);
 
+for (const signal of signals) {
+  if (leads.some((l) => normalizeName(l.business) === normalizeName(signal.business) && l.neighborhood.toLowerCase() === signal.city.toLowerCase())) {
+    signal.status = 'known';
+  }
+}
+await saveSignals(signals);
+
 const names = leadsConfig.markets.map((m) => m.country).join(', ');
 console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.length} total`);
 console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
 for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${String(count).padStart(3)}  ${reason}`);
+const pending = signals.filter((s) => s.status === 'new').length;
+console.log(`Article signals: ${signalPlans.length} searched this run · ${pending} waiting for a name search.`);
 console.log(`Markets this run: ${[...new Set(planned.map((p) => p.country))].join(', ')}. Rotating markets: ${names}.`);
 console.log(`Saved to ${storage === 'supabase' ? 'Supabase leads table' : leadsConfig.output} at ${nowIso}.`);
 console.log('Next: npm run enrich, then npm run send:batch. Re-running is safe.');
