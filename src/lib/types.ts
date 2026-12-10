@@ -3,6 +3,7 @@ export type LeadStatus = 'new' | 'contacted' | 'replied' | 'bounced' | 'opted_ou
 export type LeadSource = 'search' | 'csv' | 'supabase';
 export type OfferId = 'website' | 'reviews' | 'social' | 'design';
 export type SignalId = 'website' | 'google' | 'unanswered' | 'social' | 'contact' | 'offerFit' | 'distance';
+export type Currency = 'USD' | 'CAD' | 'GBP' | 'EUR' | 'AUD' | 'NZD';
 
 export interface LeadNote {
   id: string;
@@ -29,16 +30,44 @@ export interface LeadSourceRef {
   seenAt: string;
 }
 
+export interface PageFetch {
+  url: string;
+  status: number | null;
+  ok: boolean;
+  fetchedAt: string;
+  kind: 'site' | 'contact' | 'about' | 'listing';
+  note?: string;
+}
+
+export interface Enrichment {
+  fetchedAt: string;
+  pages: PageFetch[];
+  noEmailFound: boolean;
+  noPhoneFound: boolean;
+  https: boolean | null;
+  mobileViewport: boolean | null;
+  contactForm: boolean | null;
+  copyrightYear?: number;
+  oldCopyright: boolean | null;
+  hours?: string;
+  emailsFound: string[];
+  phonesFound: string[];
+}
+
 export interface Lead {
   id: string;
   business: string;
   category: string;
   neighborhood: string;
+  country?: string;
+  countryCode?: string;
+  currency?: Currency;
   address?: string;
   distanceMiles?: number;
   phone?: string;
   email?: string;
   hoursListed?: boolean;
+  openedAt?: string;
   website: { status: WebsiteStatus; url?: string };
   google: {
     reviews?: number;
@@ -62,6 +91,8 @@ export interface Lead {
   followUps: number;
   notes?: LeadNote[];
   builds?: BuildRecord[];
+  pages?: PageFetch[];
+  enrichment?: Enrichment;
 }
 
 export interface SignalResult {
@@ -81,6 +112,7 @@ export interface OfferDef {
   priceNote: string;
   pitch: string;
   deliverable: string;
+  prices: Record<Currency, number>;
   form: {
     detail1Label: string;
     detail1Placeholder: string;
@@ -103,6 +135,8 @@ export interface OfferDecision {
   priceLabel: string;
   priceNote: string;
   reason: string;
+  currency: Currency;
+  floor: number;
 }
 
 export interface Band {
@@ -192,6 +226,9 @@ export interface EmailDraft {
   facts: { label: string; value: string }[];
   variant: number;
   templateId: string;
+  modelTokens: number;
+  subjectStyle: string;
+  openingStyle: string;
 }
 
 export interface EmailCheck {
@@ -211,7 +248,14 @@ export interface SentRecord {
   at: string;
   provider: string;
   id?: string;
+  subject?: string;
   kind: EmailKind;
+  tokens?: number;
+  costUsd?: number;
+  offerId?: OfferId;
+  variant?: number;
+  subjectStyle?: string;
+  openingStyle?: string;
 }
 
 export interface OutreachInfo {
@@ -227,6 +271,48 @@ export interface OutreachInfo {
   lastProvider?: string;
 }
 
+export interface SheetSlot {
+  leadId: string;
+  score: number;
+  kind: 'hot' | 'warm';
+  at: string;
+}
+
+export interface SheetEvent {
+  at: string;
+  kind: 'fill' | 'swap' | 'tick' | 'untick';
+  inId: string;
+  inBusiness: string;
+  inScore: number;
+  outId?: string;
+  outBusiness?: string;
+  outScore?: number;
+  reason: string;
+}
+
+export interface SheetState {
+  date: string;
+  slots: SheetSlot[];
+  events: SheetEvent[];
+  short: boolean;
+  createdAt: string;
+}
+
+export interface CallLogEntry {
+  at: string;
+  outcome: string;
+  note: string;
+  next: string;
+}
+
+export interface CallSheetConfig {
+  size: number;
+  hotMin: number;
+  warmMin: number;
+  swapMargin: number;
+  swapReason: string;
+}
+
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface AppState {
@@ -237,6 +323,8 @@ export interface AppState {
   sent: SentRecord[];
   calls: Record<string, { done: Record<string, boolean>; notes: Record<string, string> }>;
   outreach: Record<string, OutreachInfo>;
+  sheets: Record<string, SheetState>;
+  callLog: Record<string, CallLogEntry[]>;
   loadStatus: LoadStatus;
   loadSource?: 'supabase' | 'file';
   loadError?: string;
