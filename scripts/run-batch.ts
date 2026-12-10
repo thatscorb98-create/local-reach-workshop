@@ -3,7 +3,7 @@
 // check, so the scheduler can never send anything the site would hold.
 //
 //   npm run send:batch            send today's batch
-//   npm run send:batch -- --dry-run   print the plan and every email, send nothing
+//   npm run send:batch -- --dry-run   print the plan, send nothing
 //   BATCH_LIMIT=5 npm run send:batch  smaller batch
 //
 // One first email per business, one follow-up after the configured wait, then
@@ -19,6 +19,8 @@ import { leadEconomics, emailCost } from '../src/lib/economics';
 import { warmupStatus } from '../src/lib/warmup';
 import { hasVerifiedEmail } from '../src/lib/channels';
 import { holdReason } from '../src/lib/observation';
+import { isFixtureLead } from '../src/lib/fixtures';
+import { recentUses, varietyConflict, type VarietyUse } from '../src/lib/variety';
 import { readSendLog } from './lib/leadsStore.mjs';
 import type { Lead } from '../src/lib/types';
 
@@ -75,8 +77,14 @@ const queue = verifiedPool
   .slice(0, Math.min(limit > 0 ? limit : emailConfig.daily.emailCap, warmCap))
   .sort((a, b) => leadEconomics(b.lead).expectedProfitUsd - leadEconomics(a.lead).expectedProfitUsd);
 
+// The seven day variety history of every trade group, from the lead records.
+const recent: VarietyUse[] = recentUses(leads);
 const held: { lead: Lead; reasons: string[] }[] = [];
 const selected = queue.filter(({ lead }) => {
+  if (isFixtureLead(lead)) {
+    held.push({ lead, reasons: ['Fixture lead — never sent'] });
+    return false;
+  }
   // emailQueue already applies eligibility; this is a second, explicit gate.
   const reason = emailEligibility(lead);
   if (reason) {
@@ -108,7 +116,7 @@ for (const [index, { lead, kind }] of selected.entries()) {
   const offer = scoreLead(lead).bestOffer;
   const draft =
     kind === 'first'
-      ? buildDraft(lead, offer, emailConfig, 0, 3)
+      ? buildDraft(lead, offer, emailConfig, 0, 3, recent)
       : buildFollowUpDraft(lead, offer, emailConfig, 3);
 
   if (!draft) {
@@ -116,7 +124,11 @@ for (const [index, { lead, kind }] of selected.entries()) {
     console.log(`  held  ${lead.business} — ${holdReason(lead)}`);
     continue;
   }
-  const check = checkEmail(draft, lead, offer, emailConfig);
+  let check = checkEmail(draft, lead, offer, emailConfig);
+  if (draft.variety) {
+    const conflict = varietyConflict(draft.variety, recent);
+    if (conflict.length) check = { ok: false, failures: [`Variety gate: ${conflict.join('; ')}.`], words: check.words };
+  }
   if (!check.ok) {
     heldCount++;
     console.log(`  held  ${lead.business} — ${check.failures.join(' ')}`);
@@ -153,7 +165,10 @@ for (const [index, { lead, kind }] of selected.entries()) {
       contactedAt: lead.contactedAt ?? at,
       lastSentAt: at,
       followUps: (lead.followUps ?? 0) + (kind === 'follow-up' ? 1 : 0),
+      variety: draft.variety ?? lead.variety,
+      lastSubject: draft.subject,
     });
+    if (draft.variety) recent.push({ ...draft.variety, at, subject: draft.subject });
     await logEmail({
       leadId: lead.id,
       business: lead.business,
