@@ -139,16 +139,17 @@ const noMinimum = { ...moneyDraft, body: moneyDraft.body.replace('three month mi
 assert.equal(checkEmail(noMinimum, webLead, webOffer, emailConfig).ok, false);
 const socialLead = lead({
   id: 'soc',
-  website: liveSite,
+  website: { status: 'ok', url: 'https://facebook.com/borobakery' },
   social: { platforms: [], lastPostDays: null, known: true },
   google: {},
-  pages: [{ url: 'https://borobakery.com/contact', status: 404, ok: false, fetchedAt: now.toISOString(), kind: 'contact' }],
+  contactForm: undefined,
 });
 const socialOffer = scoreLead(socialLead).bestOffer;
 assert.equal(socialOffer.id, 'social');
 assert.ok(monthlySentence(socialOffer, socialLead).includes('three month minimum'));
 const socialDraft = buildDraft(socialLead, socialOffer, emailConfig)!;
-assert.ok(socialDraft.body.includes(monthlySentence(socialOffer, socialLead)));
+assert.equal(socialDraft.offer.id, 'social', 'a social-page-only lead gets the social offer');
+assert.ok(socialDraft.body.includes(monthlySentence(socialDraft.offer, socialLead)));
 pass('money model: $349 door price, one clear price, monthly option next, three month minimum worded');
 
 // 18. Proof by default: each trade group has its own demo, the placeholder
