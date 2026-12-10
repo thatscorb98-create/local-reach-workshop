@@ -1,7 +1,7 @@
 {
   "name": "local-reach-workshop",
   "private": true,
-  "version": "3.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,9 @@
     "learn": "tsx scripts/learn.ts",
     "test:rules": "tsx scripts/rules-test.ts",
     "send:batch": "tsx scripts/run-batch.ts",
-    "sync:inbox": "node scripts/sync-inbox.mjs",
+    "sync:inbox": "tsx scripts/sync-inbox.ts",
+    "summary": "tsx scripts/nightly-summary.ts",
+    "report": "tsx scripts/report.ts",
     "mark": "node scripts/mark.mjs"
   },
   "dependencies": {
@@ -25,7 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.12",
-    "@types/react": "^18.3.3",
+    "@types/react": "^18.3.1",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "tsx": "^4.19.2",
