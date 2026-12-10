@@ -6,7 +6,7 @@ export function navigate(path: string) {
 
 export function currentPath(): string {
   const raw = window.location.hash.replace(/^#/, '');
-  return raw || '/today';
+  return raw || '/app';
 }
 
 export function scrollTop() {

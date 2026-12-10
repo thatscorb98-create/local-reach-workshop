@@ -11,7 +11,9 @@
 // town name in two states is resolved by the source address state) and
 // rules-test-l (the daily cap follows the ramp, and a bounce stops the batch),
 // rules-test-m (the junk gate and the subject place rule) and rules-test-n (the
-// store write is atomic and cannot shrink without --allow-shrink).
+// store write is atomic and cannot shrink without --allow-shrink), and
+// rules-test-o (the phone dashboard's outcomes, deal stages, prices and reply
+// drafts all come from config, and the drafts follow the owner's rules).
 import { passes } from './lib/testKit';
 import './rules-test-a';
 import './rules-test-b';
@@ -27,6 +29,7 @@ import './rules-test-k';
 import './rules-test-l';
 import './rules-test-m';
 import './rules-test-n';
+import './rules-test-o';
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);

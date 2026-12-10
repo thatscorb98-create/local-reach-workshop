@@ -13,6 +13,7 @@ import { PreviewPage } from './pages/Preview';
 import { LeadProfilePage } from './pages/LeadProfile';
 import { CallQueuePage } from './pages/CallQueue';
 import { configIssues } from './lib/rules';
+import { DashApp } from './dash/DashApp';
 
 const tabs = [
   { path: '/today', label: 'Today' },
@@ -27,7 +28,8 @@ export default function App() {
   const [path, setPath] = useState(currentPath());
   const state = useAppState();
   const segments = path.split('/').filter(Boolean);
-  const page = segments[0] ?? 'today';
+  // The phone dashboard is the front door. The desk keeps its own pages.
+  const page = segments[0] ?? 'app';
   const configConflicts = useMemo(() => configIssues(), []);
 
   useEffect(() => {
@@ -61,6 +63,8 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  if (page === 'app') return <DashApp rest={segments.slice(1)} />;
 
   if (configConflicts.length) {
     return (
