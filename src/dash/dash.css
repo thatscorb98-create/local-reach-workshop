@@ -28,7 +28,7 @@
 .dash-shell {
   max-width: 520px;
   margin: 0 auto;
-  padding: 0 16px 96px;
+  padding: 0 16px 190px;
 }
 
 .dash-head {
@@ -381,6 +381,39 @@ button.dash-card {
 .dash-outcomes .dash-btn {
   min-height: 62px;
   font-size: 16px;
+}
+
+.dash-cmd {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  z-index: 21;
+  background: #fff;
+  border-top: 1px solid var(--dash-line);
+  padding: 8px 12px 0;
+}
+
+.dash-cmd-inner {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.dash-cmd-input {
+  min-height: 48px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+
+.dash-cmd-line {
+  font-size: 14px;
+  color: var(--dash-ink-2);
+  padding: 6px 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .dash-nav a:focus-visible,
