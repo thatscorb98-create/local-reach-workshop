@@ -3,7 +3,7 @@
 // check, so the scheduler can never send anything the site would hold.
 //
 //   npm run send:batch            send today's batch
-//   npm run send:batch -- --dry-run   print the plan, send nothing
+//   npm run send:batch -- --dry-run   print the plan and every email, send nothing
 //   BATCH_LIMIT=5 npm run send:batch  smaller batch
 //
 // One first email per business, one follow-up after the configured wait, then
@@ -12,12 +12,13 @@ import { loadEnv, value } from './lib/env.mjs';
 import { loadLeads, logEmail, saveLead, storageName } from './lib/leadsStore.mjs';
 import { mailConfig, sendMail, fromHeader } from './lib/mailer.mjs';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
-import { emailEligibility, emailQueue } from '../src/lib/batches';
+import { emailEligibility, emailQueue, planFor } from '../src/lib/batches';
 import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { leadEconomics, emailCost } from '../src/lib/economics';
 import { warmupStatus } from '../src/lib/warmup';
-import { dailyPlan, hasVerifiedEmail } from '../src/lib/channels';
+import { hasVerifiedEmail } from '../src/lib/channels';
+import { holdReason } from '../src/lib/observation';
 import { readSendLog } from './lib/leadsStore.mjs';
 import type { Lead } from '../src/lib/types';
 
@@ -85,13 +86,14 @@ const selected = queue.filter(({ lead }) => {
   return true;
 });
 
-const plan = dailyPlan(leads);
+// The queue comes from this plan: its email rows are the email queue.
+const plan = planFor(leads);
 console.log(`Today's plan, best channel first: ${plan.label}`);
 console.log(`  call ${plan.counts.call} · form ${plan.counts.form} · email ${plan.counts.email} · social ${plan.counts.social}${plan.counts.none ? ` · no channel ${plan.counts.none}` : ''}\n`);
 
 console.log(`Local Reach Workshop — batch for ${today}`);
 console.log(`Storage: ${storage} · sender: ${cfg.provider ?? 'off (dry run)'}${cfg.available ? ` from ${fromHeader(cfg)}` : ''}`);
-console.log(`${selected.length} email(s) queued · ${warmCap} allowed today (warm-up) · ${emailConfig.daily.followUpAfterDays}-day follow-up · profit order\n`);
+console.log(`${selected.length} email(s) queued from ${plan.counts.email} email row(s) in the plan · ${warmCap} allowed today (warm-up) · ${emailConfig.daily.followUpAfterDays}-day follow-up · profit order\n`);
 
 if (!selected.length) {
   console.log('Nothing is due today. Leads are contacted, replied, opted out, or waiting for the follow-up date. Nothing was sent.');
@@ -111,7 +113,7 @@ for (const [index, { lead, kind }] of selected.entries()) {
 
   if (!draft) {
     heldCount++;
-    console.log(`  held  ${lead.business} — no factual observation in its data`);
+    console.log(`  held  ${lead.business} — ${holdReason(lead)}`);
     continue;
   }
   const check = checkEmail(draft, lead, offer, emailConfig);
@@ -130,7 +132,17 @@ for (const [index, { lead, kind }] of selected.entries()) {
   console.log(
     `  ${String(index + 1).padStart(2)}. ${kind === 'follow-up' ? 'follow-up' : 'first'} → ${lead.business} <${lead.email}> · ${draft.offer.label} ${draft.offer.priceLabel} · tokens ${tokens} · cost $${cost.toFixed(4)} · expected profit $${econ.expectedProfitUsd.toFixed(2)}`,
   );
-  if (dryRun) continue;
+  if (dryRun) {
+    console.log(`\n  To: ${lead.email}\n  Subject: ${draft.subject}\n`);
+    console.log(
+      draft.body
+        .split('\n')
+        .map((line) => (line ? `  ${line}` : ' '))
+        .join('\n'),
+    );
+    console.log('');
+    continue;
+  }
 
   try {
     const result = await sendMail({ to: lead.email as string, subject: draft.subject, text: draft.body }, cfg);
