@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "base": { "label": "Cleveland — Ohio City", "zip": "44113" },
+  "base": { "label": "Cleveland, Ohio (home base)", "zip": "44113" },
   "maxMiles": 25,
   "weights": {
     "website": 22,
@@ -16,43 +16,19 @@
       "id": "balanced",
       "label": "Balanced",
       "description": "The default mix. Good for a normal day of mixed offers.",
-      "weights": {
-        "website": 22,
-        "google": 18,
-        "unanswered": 16,
-        "social": 14,
-        "contact": 12,
-        "offerFit": 12,
-        "distance": 6
-      }
+      "weights": { "website": 22, "google": 18, "unanswered": 16, "social": 14, "contact": 12, "offerFit": 12, "distance": 6 }
     },
     {
       "id": "websites",
       "label": "Websites first",
       "description": "Most points go to a missing or broken site. Use it on a week when you want website builds.",
-      "weights": {
-        "website": 38,
-        "google": 14,
-        "unanswered": 10,
-        "social": 10,
-        "contact": 10,
-        "offerFit": 12,
-        "distance": 6
-      }
+      "weights": { "website": 38, "google": 14, "unanswered": 10, "social": 10, "contact": 10, "offerFit": 12, "distance": 6 }
     },
     {
       "id": "reviews",
       "label": "Reviews first",
       "description": "Most points go to unanswered reviews. Use it when you want to sell review reply work.",
-      "weights": {
-        "website": 14,
-        "google": 18,
-        "unanswered": 32,
-        "social": 10,
-        "contact": 10,
-        "offerFit": 10,
-        "distance": 6
-      }
+      "weights": { "website": 14, "google": 18, "unanswered": 32, "social": 10, "contact": 10, "offerFit": 10, "distance": 6 }
     }
   ],
   "signals": {
@@ -124,11 +100,12 @@
     "distance": {
       "label": "Distance",
       "short": "Miles",
-      "definition": "Miles from the Cleveland base. Closer is better. 0 miles is 1.0, 25 miles or more is 0.",
+      "definition": "Miles from the home base, when the source gives a distance. Closer is better. Global leads have no distance, so this signal is neutral (0.5) for them.",
       "scale": [
         { "when": "0 miles", "value": 1.0 },
         { "when": "12.5 miles", "value": 0.5 },
-        { "when": "25+ miles", "value": 0.0 }
+        { "when": "25+ miles", "value": 0.0 },
+        { "when": "Distance unknown (global lead)", "value": 0.5 }
       ]
     }
   },
