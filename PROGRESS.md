@@ -3,78 +3,74 @@
 Newest stage on top. One line per older stage. The full text of stages 1 to 6 is
 in `PROGRESS-ARCHIVE.md`.
 
-## Stage 8 — a finder that works with no paid key
+## Stage 9 — real volume from sources that respect the city
 
-- **The map source has several endpoints now.** `scripts/lib/osm.ts` tries
-  `overpass-api.de`, `overpass.private.coffee`, `overpass.kumi.systems` and
-  `overpass.nchc.org.tw` in that order. A 502, a 504, a timeout, an HTML error
-  page or an empty answer moves to the next endpoint; the first one is retried
-  once after a 12 second wait, and an endpoint that answers with a ban is skipped
-  for the rest of the run.
-- **Each city is a 3 by 3 grid of small boxes.** The town box comes from
-  Nominatim once and is cached in `data/city-boxes.json`. Every box answer is
-  cached in `data/osm-cache/<box>.json`, so a repeat run never asks for the same
-  box again (`0 boxes asked, N from cache`).
-- **A second keyless source: Photon** (`scripts/lib/photon.ts`). A plain GET per
-  search term inside the city box returns real businesses, and every feature
-  carries its town name, so the same city check applies. Phone and website are
-  read once from `api.openstreetmap.org` and cached in `data/osm-tag-cache/`.
-  This replaced the plan for a directory listing page: Yellow Pages, Cylex,
-  Chamber of Commerce and Brownbook all answer **403** to this machine.
-- **One clear short line when the day is short**, with the reason, and the leads
-  found are kept: `Short of the daily target: 5 of 20 new leads. Reason: 102
-  search results named another city; map boxes failed (...)`.
-- **Every map and directory lead keeps its source URL** (`openstreetmap.org/...`)
-  and its website stays **unknown** when the record gives none.
-- **Calls:** a map lead with a phone and no website scored 19 and never reached a
-  call. The website signal now counts a record with no website as 0.8 of a gap,
-  and the weights are website 36, Google 10, unanswered 8, social 10, contact 12,
-  offer fit 18, distance 6. That lead now scores **52**, and the plan accepts a
-  call from the cool band (50) up. The call list still caps at 20.
-- **`npm run test:mail`** sends one real message to the owner (`-- --to`
-  override) and refuses any address that is on a lead. No key is present in this
-  workspace, so nothing was sent and the command prints exactly which names are
-  missing.
-- Docs: `README.md` and `ARCHITECTURE.md` now describe the US-only market, the 20
-  lead target, both map sources and the call queue from 50. `src/lib/channels.ts`
-  was pushed with its stage 7 edits.
-- Rule tests: 24 groups, all pass, in the build.
+- **The sender works end to end.** The owner supplied the AgentMail key and inbox
+  in `.env` (gitignored, never committed). `npm run test:mail -- --to
+  thatscorb98@gmail.com` sent one message and the provider returned a message id.
+- **Nominatim business search** (`scripts/lib/nominatim.ts`): one GET per category
+  term inside the town box, with `bounded=1`, `extratags=1` and a proper
+  User-Agent, one request a second at most. 26 terms live in
+  `config/sources.json`. Every answer is cached in `data/nominatim-cache/`.
+  It reads `category` (not `class`), so streets and buildings are dropped and
+  only shops, amenities, crafts and offices become leads.
+- **One directory source** (`scripts/lib/directory.ts`): bbb.org, then
+  chamberofcommerce.com, then yellowpages.com, page by page, plain HTML, JSON-LD
+  first then microdata cards. A provider that blocks the machine is dropped for
+  the run and named in one line. **All three answer 403 to this machine**, so the
+  line printed and the map sources carried the day.
+- **Bing must prove the city.** A result is kept only when its title or snippet
+  names the market town or a Cleveland-area town (13 aliases in
+  `config/sources.json`). A URL alone no longer counts, and the rule was not
+  loosened.
+- **One city at a time:** for each town, Overpass, then Photon, then Nominatim,
+  then the directory, until 20 new leads are kept or the sources are exhausted,
+  then the next town. The run prints kept per source and rejected per reason.
 
 ### The real run on 2026-12-10
 
-`npm run find:leads -- --limit 10`
+`npm run find:leads -- --limit 20`
 
-- Bing answered 10 searches / 102 results; **102 rejected, reason "not in this
-  city"** (Bing ignored the query city).
-- Overpass: every endpoint failed (`overpass-api.de` timeout,
-  `overpass.private.coffee` returned a web page). 0 leads, 0 boxes cached.
-- **Photon: 5 new leads** (Cleveland 3, Lakewood 2), each with the map page as
-  its source URL.
-- Result: **5 of the 20 target**, with the short line printed. File total 54
-  leads (49 Overpass from stage 7 + 5 Photon).
+- **25 new US leads, target 20 met.** Kept per source: **Overpass 12 · Nominatim
+  13** (Photon 0 new — all its records were already in the file) · directory 0.
+- Bing answered 20 searches / 204 results: **204 rejected, "not in this city
+  (title or snippet)"**.
+- Directory: `bbb 403, chamber 403, yellowpages 403` — dropped for the run.
+- Nominatim: Cleveland 13 new from 7 new requests and 3 cached answers.
+- File now holds **79 leads**: OpenStreetMap 61, Nominatim 13, Photon 5. All 79
+  keep a source URL, 0 are outside the US, 69 have a phone, 16 a verified email,
+  16 a contact form, and 25 have a phone and no website at all.
 
-`npm run enrich -- --limit 30 --force`
+`npm run enrich -- --limit 40 --force`
 
-- 48 pages fetched, 7 pages failed, **11 verified emails**, 12 contact forms,
-  15 social pages, 26 phones, 19 leads with no email found.
+- 15 verified emails, 15 contact forms, 20 social pages, 34 phones, 25 leads with
+  no email found.
 
 `npm run send:batch -- --dry-run`
 
-- Plan: **20 call, 11 form, 4 email, 3 social** (was `0 call` before the weight
-  fix). 4 emails queued from 4 email rows, warm-up allows 5, 1 held by the
-  strict check (154 words, limit under 150).
-- The file now holds 54 leads, 12 verified emails, 13 forms, 49 phones, and 15
-  leads with a phone and no website at all.
+- Plan: **20 call, 13 form, 6 email, 4 social**. 5 emails queued from 6 email
+  rows, warm-up allows 5, 3 held by the strict check (too long: 150 and 154
+  words). Sender: agentmail from Corbin Sullivan
+  <localreachworkshop@agentmail.to>.
+- Nothing was sent to a lead. The owner still has to approve the first live
+  batch.
 
-### Weak points after stage 8
+### Weak points after stage 9
 
-- Overpass bans this machine by IP, so the box grid and the cache are in place
-  but do not deliver here yet. All leads today came from Photon.
-- Photon gives a name, a street and a town; only the records that carry a phone
-  or a website become leads. One city yields about 3 to 5.
-- Bing ignores the city in the query. The city rule is right, so those results
-  are rejected.
-- No sender key in this workspace, so no email has been sent, test or real.
+- Overpass still bans this machine by IP. It answered 12 leads today, then one
+  box failed and the rest were skipped.
+- Nominatim gives a phone far more often than a website, so most new leads are
+  call leads, not email leads. That fits the 20-call sheet.
+- The three directory pages block this machine. A run on a normal network may get
+  past them; nothing was loosened to work around it.
+- Two of the six email drafts were held only for length. They stay held until
+  the copy is shortened in `config/email.json`.
+
+## Stage 8 — a finder that works with no paid key
+
+The map source got four Overpass endpoints with failover, a 3 by 3 grid of city
+boxes and a disk cache; Photon became the second keyless source; a map lead with
+a phone and no website went from 19 to 52 so it reaches the call queue.
 
 ## Stage 7 — United States only, dollars only, 20 leads a day, demo link on
 
