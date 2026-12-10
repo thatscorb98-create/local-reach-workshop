@@ -56,11 +56,16 @@ skipped, not attempted. A send counts only when the page answers with a success
 signal; a plain 200 is unknown, and a failed attempt is not retried that day.
 Rule test group 29 proves the cap, the gap, the switch, the skip and the
 success test.
-- **One real attempt, no send:** Lakewood Smiles Dentistry. The only form on
-`https://lakewoodsmilesoh.com/` is WPForms with `wpforms[recaptcha]`, so the
-human check rule skipped it at 2026-12-10T06:50Z. Result: `blocked`, 0 sent.
-Nothing else was touched. `public/data/form-log.json` holds the line.
-- **Nothing was sent in stages 12 and 13** apart from the four stage 10 emails.
+- **Two real attempts, nothing proven.** Lakewood Smiles Dentistry uses WPForms
+with `wpforms[recaptcha]`, so the human check rule skipped it at 06:50Z
+(`blocked`). Leavened was then submitted once at 06:53Z to
+`https://leavenedcle.com/contact-us/`: the POST returned **HTTP 200 and the same
+page**. The word "Thanks for" in the reply is already in the page before the
+submit, so it is not a success signal. Result: **unknown**, not sent. The rule
+is now stricter: a phrase that is already on the page does not count. Nothing
+else was touched. `public/data/form-log.json` holds both lines.
+- **Nothing was sent in stages 12 and 13** apart from the four stage 10 emails
+and this one Leavened submit, whose result is unknown.
 
 ## Stage 10 — the first live email batch
 

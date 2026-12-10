@@ -1,0 +1,32 @@
+[
+  {
+    "leadId": "osm-lakewood-smiles-dentistry-lakewood",
+    "business": "Lakewood Smiles Dentistry",
+    "at": "2026-12-10T06:50:34.972Z",
+    "url": "https://lakewoodsmilesoh.com/",
+    "action": "/",
+    "pageStatus": 200,
+    "result": "blocked",
+    "note": "human check on the form (wpforms[recaptcha])"
+  },
+  {
+    "leadId": "osm-lakewood-smiles-dentistry-lakewood",
+    "business": "Lakewood Smiles Dentistry",
+    "at": "2026-12-10T06:50:34.972Z",
+    "url": "https://lakewoodsmilesoh.com",
+    "action": "",
+    "pageStatus": null,
+    "result": "no-form",
+    "note": "No form found on the pages read"
+  },
+  {
+    "leadId": "osm-leavened-cleveland",
+    "business": "Leavened",
+    "at": "2026-12-10T06:53:42.227Z",
+    "url": "https://leavenedcle.com/contact-us/",
+    "action": "https://leavenedcle.com/contact-us/",
+    "pageStatus": 200,
+    "result": "unknown",
+    "note": "POST to https://leavenedcle.com/contact-us/ returned HTTP 200 and the same page. The only matching text (\"Thanks for\") is already on the page before the submit, so this is not a proven success. The message may or may not have arrived."
+  }
+]
