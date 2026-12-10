@@ -1,5 +1,24 @@
 import type { EmailCheck, EmailConfig, EmailDraft, EmailTemplate, Lead, OfferDecision } from './types';
 import { offerDef } from './scoring';
+import { currencyForLead, priceFor, priceLabelFor } from './rules';
+
+// The writer is a template engine, not a language model: zero model tokens, zero
+// model cost. The field is stored per email so a later writer can report usage.
+const MODEL_TOKENS = 0;
+
+export function subjectStyle(subject: string, lead: Lead): string {
+  if (subject.includes('?')) return 'question';
+  if (subject.toLowerCase().startsWith(lead.business.toLowerCase().slice(0, 8))) return 'name-first';
+  if (subject.length <= 40) return 'short';
+  return 'plain';
+}
+
+export function openingStyle(body: string, lead: Lead): string {
+  const first = body.split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
+  if (first.toLowerCase().includes(lead.business.toLowerCase())) return 'name-first';
+  if (first.toLowerCase().startsWith('hi')) return 'greeting';
+  return 'observation';
+}
 
 export function signature(cfg: EmailConfig): string {
   return `${cfg.sender.name}\n${cfg.sender.business}\n${cfg.sender.email}`;
@@ -45,6 +64,8 @@ function fill(text: string, lead: Lead, observation: string, cfg: EmailConfig, o
     .replaceAll('{{offer}}', offer?.label ?? '')
     .replaceAll('{{price}}', offer?.priceLabel ?? '')
     .replaceAll('{{priceNote}}', offer?.priceNote ?? '')
+    .replaceAll('{{country}}', lead.country ?? '')
+    .replaceAll('{{currency}}', offer?.currency ?? '')
     .replaceAll('{{signature}}', signature(cfg))
     .replaceAll('{{optOut}}', cfg.optOut);
 }
@@ -106,6 +127,9 @@ export function buildDraft(
     facts,
     variant,
     templateId: template.id,
+    modelTokens: MODEL_TOKENS,
+    subjectStyle: subjectStyle(subject, lead),
+    openingStyle: openingStyle(body, lead),
   };
 }
 
@@ -125,6 +149,9 @@ export function buildFollowUpDraft(lead: Lead, offer: OfferDecision, cfg: EmailC
     facts: factsFor(lead, offer, cfg, observation).filter((f) => ['Business', 'Observation used', 'Best offer', 'Opt-out line', 'Sender'].includes(f.label)),
     variant: 0,
     templateId: template.id,
+    modelTokens: MODEL_TOKENS,
+    subjectStyle: subjectStyle(subject, lead),
+    openingStyle: openingStyle(body, lead),
   };
 }
 
@@ -163,11 +190,14 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
   }
 
   const def = offerDef(draft.offer.id);
-  if (draft.offer.price !== def.price) {
-    failures.push(`The offer price is wrong for ${def.label}.`);
+  const currency = currencyForLead(lead);
+  const expectedPrice = priceFor(def.id, currency);
+  const expectedLabel = priceLabelFor(def.id, currency);
+  if (draft.offer.price !== expectedPrice || draft.offer.currency !== currency) {
+    failures.push(`The offer price is wrong for ${def.label} in ${currency}.`);
   }
-  if (!body.includes(def.priceLabel)) {
-    failures.push(`The price line is missing (${def.priceLabel} for ${def.label}).`);
+  if (!body.includes(expectedLabel)) {
+    failures.push(`The price line is missing (${expectedLabel} for ${def.label}).`);
   }
 
   if (!body.includes(cfg.optOut)) {
