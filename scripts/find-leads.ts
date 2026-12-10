@@ -41,6 +41,7 @@ import {
   quality,
 } from './lib/leadQuality';
 import type { Lead } from '../src/lib/types';
+import { tradeGroupFor } from '../src/lib/variety';
 
 await loadEnv();
 assertConfig();
@@ -86,7 +87,7 @@ const planned = dayPlan(now, limitOverride ?? leadsConfig.maxQueriesPerRun);
 if (dryRun) {
   const countries = [...new Set(planned.map((p) => p.country))];
   const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
-  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. The city sources need no key either. No network call, no file write.\n`);
+  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.\n`);
   for (const p of planned) console.log(`  [${p.category}] ${p.query}`);
   console.log(`\nStorage: ${storageName()}. Output: ${leadsConfig.output}.`);
   console.log(`Quality rules: config/rules.json (list articles, directories, chains, franchises, lead-gen pages are rejected).`);
@@ -384,9 +385,18 @@ for (const { plan, signal } of runs) {
   }
 }
 
-// City sources. All are keyless and all answer for one town by design. Neither
-// invents a fact: a record with no website tag keeps an unknown website.
+// Search is polite and a shared machine gets blocked. The open map is the
+// second no-key source: real US businesses with a phone and often a website. It
+// fills the day to the target when search comes up short. It never invents a
+// fact: a shop with no website tag keeps an unknown website.
 const dailyTarget = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
+// The finder aims at rows the batch can use, not at raw lead count. A lead is
+// email-ready when it carries an address or a contact form. Keep working a city
+// until it has this many, then move on.
+const emailTarget = Number((leadsConfig as unknown as { emailTargetPerCity?: number }).emailTargetPerCity ?? 12);
+const emailReady = (l: Lead): boolean => Boolean(l.email?.trim() || l.contactForm);
+const emailReadyIn = (city: string): number =>
+  leads.filter((l) => l.neighborhood.toLowerCase() === city.toLowerCase() && emailReady(l)).length;
 const seenCities = new Set<string>();
 const cities = planned
   .map((plan) => ({ city: plan.city, state: plan.state ?? '' }))
@@ -395,7 +405,6 @@ const cities = planned
     seenCities.add(city);
     return true;
   });
-
 const sourcesConfig = sourcesJson as unknown as {
   nominatim: { enabled: boolean; terms: string[] };
   directory: DirectoryConfig & { enabled: boolean };
@@ -403,11 +412,9 @@ const sourcesConfig = sourcesJson as unknown as {
 };
 const mapFailures: string[] = [];
 const directoryBlocked: string[] = [];
-const cityLines: string[] = [];
+const directoryLine: string[] = [];
 let osmAdded = 0;
 let photonAdded = 0;
-let nomiAdded = 0;
-let dirAdded = 0;
 let osmLine = '';
 let shortLine = '';
 
@@ -416,6 +423,10 @@ let shortLine = '';
 if (dailyTarget > 0 && !allProvidersFailed) {
   for (const { city, state } of cities) {
     if (newLeads >= dailyTarget) break;
+    if (emailReadyIn(city) >= emailTarget) {
+      console.log(`${city}: already ${emailTarget} email-ready leads, next city.`);
+      continue;
+    }
 
     if (!mapUnavailable()) {
       const topUp = await topUpFromOsm(leads, [{ city, state }], dailyTarget, newLeads, nowIso);
@@ -429,111 +440,3 @@ if (dailyTarget > 0 && !allProvidersFailed) {
     }
 
     const photon = await topUpFromPhoton(leads, [{ city, state }], dailyTarget, newLeads, nowIso);
-    leads.splice(0, leads.length, ...photon.leads);
-    photonAdded += photon.added;
-    newLeads += photon.added;
-    facts += photon.added;
-    for (const line of photon.failed) console.warn(`  photon failed: ${line}`);
-
-    if (sourcesConfig.nominatim.enabled) {
-      const nomi = await topUpFromNominatim(leads, city, state, sourcesConfig.nominatim.terms, dailyTarget, newLeads, nowIso);
-      leads.splice(0, leads.length, ...nomi.leads);
-      nomiAdded += nomi.added;
-      newLeads += nomi.added;
-      facts += nomi.added;
-      console.log(`Nominatim: ${city} ${nomi.added} new (${nomi.asked} asked, ${nomi.cached} cached).`);
-      for (const line of nomi.failed.slice(0, 2)) console.warn(`  nominatim: ${line}`);
-    }
-
-    if (sourcesConfig.directory.enabled && !directoryBlocked.length) {
-      for (const term of ['barber', 'bakery', 'restaurant']) {
-        if (newLeads >= dailyTarget || directoryBlocked.length) break;
-        const dir = await topUpFromDirectory(
-          leads,
-          city,
-          state,
-          term,
-          sourcesConfig.directory,
-          sourcesConfig.cityAliases[city] ?? [],
-          dailyTarget,
-          newLeads,
-          nowIso,
-        );
-        leads.splice(0, leads.length, ...dir.leads);
-        dirAdded += dir.added;
-        newLeads += dir.added;
-        facts += dir.added;
-        if (dir.blocked.length) directoryBlocked.push(...dir.blocked);
-        for (const line of dir.failed.slice(0, 2)) console.warn(`  directory: ${line}`);
-      }
-    }
-
-    cityLines.push(`${city} +${newLeads}`);
-  }
-}
-
-if (directoryBlocked.length) {
-  console.log(`Directory pages blocked this machine, so they were dropped for the run: ${directoryBlocked.join(', ')}.`);
-}
-
-// One clear line when the day is short, with the reason, and the leads found
-// are kept. A lead is never invented to fill the gap.
-if (dailyTarget > 0 && newLeads < dailyTarget) {
-  const reasons: string[] = [];
-  const notInCity = [...rejected.entries()]
-    .filter(([reason]) => reason.startsWith('not in this city'))
-    .reduce((sum, [, count]) => sum + count, 0);
-  if (notInCity) reasons.push(`${notInCity} search results did not name the city`);
-  if (mapFailures.length) reasons.push(`map boxes failed (${mapFailures[0]})`);
-  if (directoryBlocked.length) reasons.push(`directory blocked (${directoryBlocked[0]})`);
-  if (!reasons.length) reasons.push('no source returned a new business');
-  shortLine = `Short of the daily target: ${newLeads} of ${dailyTarget} new leads. Reason: ${reasons.join('; ')}.`;
-}
-
-if (facts === 0) {
-  const rejectedTotal = [...rejected.values()].reduce((a, b) => a + b, 0);
-  if (rejectedTotal) {
-    console.error('\nWhy nothing was kept:');
-    for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) {
-      console.error(`  ${String(count).padStart(3)}  ${reason}`);
-    }
-  }
-  console.error('\nNo business facts were kept, so the leads file was not changed.');
-  if (usedProviders.size) console.error(`Providers that answered: ${[...usedProviders.keys()].join(', ')}.`);
-  process.exit(1);
-}
-
-leads.sort((a, b) => String(a.business).localeCompare(String(b.business)));
-await saveLeads(leads, nowIso);
-
-for (const signal of signals) {
-  if (leads.some((l) => normalizeName(l.business) === normalizeName(signal.business) && l.neighborhood.toLowerCase() === signal.city.toLowerCase())) {
-    signal.status = 'known';
-  }
-}
-await saveSignals(signals);
-
-const names = leadsConfig.markets.map((m) => m.country).join(', ');
-const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
-console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.length} total`);
-if (target > 0) {
-  const countries = [...new Set(leads.map((l) => l.countryCode ?? ''))].filter(Boolean);
-  console.log(`New US leads: ${newLeads} of the daily target ${target}.`);
-  if (newLeads < target) console.log(`Below the daily target. ${shortLine}`);
-  const foreign = countries.filter((c) => c !== 'US');
-  if (foreign.length) console.log(`Leads outside the US in the file (kept from an older run): ${foreign.join(', ')}.`);
-}
-console.log(`Kept per source: search ${newLeads - osmAdded - photonAdded - nomiAdded - dirAdded} · Overpass ${osmAdded} · Photon ${photonAdded} · Nominatim ${nomiAdded} · directory ${dirAdded}.`);
-console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}.`);
-if (osmLine) console.log(osmLine);
-if (cityLines.length) console.log(`Cities this run: ${cityLines.join(' · ')}.`);
-if (shortLine) console.log(shortLine);
-const blockedNow = blockedProviders();
-if (blockedNow.length) console.log(`Blocked this run (no further requests): ${blockedNow.join(', ')}.`);
-console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
-for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${String(count).padStart(3)}  ${reason}`);
-const pending = signals.filter((s) => s.status === 'new').length;
-console.log(`Article signals: ${signalPlans.length} searched this run · ${pending} waiting for a name search.`);
-console.log(`Markets this run: ${[...new Set(planned.map((p) => p.country))].join(', ')}. Rotating markets: ${names}.`);
-console.log(`Saved to ${storage === 'supabase' ? 'Supabase leads table' : leadsConfig.output} at ${nowIso}.`);
-console.log('Next: npm run enrich, then npm run send:batch. Re-running is safe.');
