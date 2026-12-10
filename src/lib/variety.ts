@@ -7,7 +7,7 @@
 // group apart in opening, offer, observation, ask and subject.
 import emailJson from '../../config/email.json';
 import offersJson from '../../config/offers.json';
-import { observationMenu, type Observation } from './observation';
+import { holdReason, observationMenu, type Observation } from './observation';
 import type { DraftVariety, EmailConfig, EmailDraft, Lead, OfferId } from './types';
 
 export interface Variety {
@@ -29,6 +29,9 @@ interface VarietyConfig {
   asks: Record<string, string>;
   subjects: string[];
   offers: Record<string, string>;
+  // Each observation type lists the offers that answer it. The rotation picks
+  // only inside that list. An empty list means no draft is written.
+  observationOffers: Record<string, string[]>;
   groups: Record<string, { label: string; categories: string[]; openings: { id: string; text: string }[]; offers: string[] }>;
 }
 
@@ -57,7 +60,8 @@ function hash(text: string): number {
 }
 
 // The trade group of a lead, from its category. The longest matching word wins,
-// so "pet grooming" and "groomer" both land in the pet group.
+// so "pet grooming" and "groomer" both land in the pet group. A category that
+// matches no group returns '' — it never falls back to another trade.
 export function tradeGroupFor(lead: Lead): string {
   const cfg = varietyConfig();
   const category = String(lead.category ?? '').toLowerCase();
@@ -72,9 +76,12 @@ export function tradeGroupFor(lead: Lead): string {
       }
     }
   }
-  if (best) return best;
-  // Unknown trades fall to the group whose label best matches, else retail.
-  return 'retail';
+  return best;
+}
+
+// The offers that answer one observation, from config. Empty when none does.
+export function offersForObservation(observationId: string): string[] {
+  return varietyConfig()?.observationOffers?.[observationId] ?? [];
 }
 
 // Every variety use of a group in the last seven days, taken from the leads that
@@ -106,6 +113,7 @@ export function pickVariety(lead: Lead, recent: VarietyUse[] = [], manyUnanswere
   const cfg = varietyConfig();
   const group = tradeGroupFor(lead);
   const def = cfg.groups[group];
+  if (!def) return null;
   const menu = observationMenu(lead, manyUnanswered);
   if (!menu.length) return null;
 
@@ -113,16 +121,21 @@ export function pickVariety(lead: Lead, recent: VarietyUse[] = [], manyUnanswere
   const seed = `${group}|${lead.id}`;
 
   const openingId = pickId(def.openings.map((o) => o.id), used.map((u) => u.opening), `${seed}|opening`);
-  const offerId = pickId(def.offers, used.map((u) => u.offer), `${seed}|offer`);
   const askId = pickId(Object.keys(cfg.asks), used.map((u) => u.ask), `${seed}|ask`);
   const observationId = pickId(
     menu.map((o) => o.id),
     used.map((u) => u.observation),
     `${seed}|observation`,
   );
+  const observation = menu.find((o) => o.id === observationId) ?? menu[0];
+
+  // The offer must answer the observation. Only config-approved offers are in
+  // the pool, so a logo set can never answer missing opening hours.
+  const allowed = def.offers.filter((id) => offersForObservation(observation.id).includes(id));
+  if (!allowed.length) return null;
+  const offerId = pickId(allowed, used.map((u) => u.offer), `${seed}|offer`);
 
   const opening = def.openings.find((o) => o.id === openingId) ?? def.openings[0];
-  const observation = menu.find((o) => o.id === observationId) ?? menu[0];
   return {
     variety: { group, opening: opening.id, offer: offerId, ask: askId, observation: observation.id },
     openingText: opening.text,
@@ -149,7 +162,26 @@ export function varietyCombinations(): { perGroup: Record<string, number>; total
 export function allowedOffers(lead: Lead): string[] {
   const cfg = varietyConfig();
   const group = cfg.groups[tradeGroupFor(lead)];
-  return group?.offers ?? offersConfigIds();
+  // No group means no offer at all: the lead gets no email.
+  return group ? group.offers : [];
+}
+
+// Why no draft can be written for this lead, in plain words. Used when the
+// builder returns null, so the batch and the site can say the reason.
+export function noDraftReason(lead: Lead, manyUnanswered = 3): string {
+  const group = tradeGroupFor(lead);
+  if (!group) {
+    return `The category "${lead.category}" matches no trade group. No demo, no offer and no email.`;
+  }
+  const menu = observationMenu(lead, manyUnanswered);
+  if (!menu.length) return holdReason(lead, manyUnanswered);
+  const def = varietyConfig().groups[group];
+  const answered = menu.filter((o) => def.offers.some((id) => offersForObservation(o.id).includes(id)));
+  if (!answered.length) {
+    const ids = [...new Set(menu.map((o) => o.id))].join(', ');
+    return `No offer in the ${group} group answers the observation (${ids}), so no email is written.`;
+  }
+  return `No answer worked out for this lead in the ${group} group.`;
 }
 
 function offersConfigIds(): string[] {
