@@ -1,10 +1,46 @@
 # Progress
 
-Updated: stage 3, 2026-12-10.
+Updated: stage 4, 2026-12-10.
 
 ## Done
 
-### Stage 3 (this round)
+### Stage 4 (this round)
+
+- **Email trust.** Every address the enricher finds is checked against the
+  business. It is verified only when the page is on the business's own site and
+  the email domain matches that site, contains the business name, or is a
+  personal mailbox (Gmail, Outlook and similar) printed on that site. Directory,
+  booking, review, web-builder and named bad domains are rejected. The lead
+  stores `emailStatus`, the reason and the source page. Unverified addresses are
+  kept for review but never enter a send queue. Emails are no longer taken from
+  search snippets, which is where the directory addresses came from.
+- **Name and source quality.** News and launch titles are rejected (`opens`,
+  `launch`, `announces`, `now open`, `ribbon`, `celebrates`, `expansion`, `new
+  store`, `acqui…`). The named business and article URL go to `data/signals.json`;
+  the next finder run searches the name, and only the business's own page can
+  become a lead. Titles that are only category words plus a place ("Car Repair
+  Adelaide", "Black Hair Salon Cleveland, Ohio") are rejected. Test cases cover
+  each pattern.
+- **Calls and forms first class.** The enricher records a real contact form (URL
+  and field names) and the Facebook or Instagram page linked from the site.
+  Channels rank call → email → form → social, and the best one shows on the card
+  and profile. The profile has a short form message with a copy button, an open
+  form link, an open social link, and a manual send log. Nothing is submitted
+  automatically.
+- **Honest last resort.** The enricher decodes obfuscated addresses (`name [at]
+  domain`, Cloudflare `data-cfemail`) only on the business's own page, then runs
+  the same trust check. If nothing passes, the email stays empty and the lead
+  says "No email. Call instead." No `info@` is invented.
+- **Warm-up uses trusted emails only.** `send:batch` and the Emails page take
+  only verified addresses. When fewer are ready than the step allows, they send
+  what exists and print the shortfall. The bar never drops.
+- **Real settings.** Signature: Corbin Sullivan, Local Reach Workshop,
+  thatscorb98@gmail.com, 1223 Argonne Rd, South Euclid, OH 44121. Warm-up start:
+  2026-12-10. The config validator stops if the signature address is empty.
+- Schema gains `email_status`, `email_reason`, `email_source`, `contact_form`,
+  `social_page` and a `signals` table.
+
+### Stage 3
 
 - **A. Lead quality.** The finder keeps only one real business per result. It
   rejects listicles and roundups ("4 Independent …", "24/7 Emergency …"),
@@ -67,9 +103,16 @@ Updated: stage 3, 2026-12-10.
 
 ## Verified in this round
 
-- `npm run build` passes: TypeScript, all 11 rule-test groups, Vite build.
+- `npm run build` passes: TypeScript, all 14 rule-test groups, Vite build. New
+  groups cover news/generic rejection and signals, email trust (own domain, name
+  domain, personal, directory, off-site, no site), channel order and form
+  message, and the warm-up start date and verified-only sender.
+- Extraction fixture: a Cloudflare-obfuscated address, a form with name/email/
+  message fields, and an Instagram link were all read from one page; a bad
+  `info@weddingrule.co` was extracted and then rejected by the trust check.
 - Finder `--dry-run`: 30 searches across three markets, local currency per
   market, no denied country.
+- `configIssues()` returns no issues with the new signature and start date.
 - Enricher ran on a real public page: fetched robots + page, recorded status and
   fetch time, set the site to not-mobile, wrote no email, and a second run used
   the cache with zero fetches.
@@ -80,14 +123,26 @@ Updated: stage 3, 2026-12-10.
 - Rule test: listicle/chain/directory rejection, dedupe, currency pricing, strict
   check in USD and GBP, one follow-up, 20-slot sheet and 10-point swap, warm-up
   ramp/hold, profit, learning with 30 sends.
+- Preview and production deployed; both URLs return HTTP 200.
 
-## Blocked / not tested
+## Still weak / blocked
 
-- No real Tavily key in this build, so `find:leads` has not been run live this
-  round. The attached stage 2 file was used to find the quality problems; the
-  new filter was tested on named cases.
-- No AgentMail key, so no real send and no real `sync:inbox`. The strict check
-  was tested with fixtures in USD and GBP.
+- The owner's 262-lead file is not in this workspace, so the new trust rules
+  were not run over his 7 emails. Re-run `npm run enrich -- --force` on that
+  file: unverified addresses will be kept for review and removed from sending.
+- No Tavily key here, so the live finder and the signal search loop were not
+  run. Rejections and signal extraction are covered by tests only.
+- No AgentMail key, so no send happened. The verified-only pool and the
+  shortfall message are tested with fixtures.
+- The personal-mailbox rule accepts any personal address printed on the
+  business's own site. A directory page copied onto that site could still pass.
+- The generic-title check uses a broad word list; a real business with a plain
+  name such as "Cleveland Car Repair" would be rejected on purpose.
+- The news check pairs a launch verb with a place or outlet; a short headline
+  with neither could still pass.
+
+## Blocked / not tested (stage 3 notes)
+
 - No Supabase project here: the schema was written, not applied.
 - The learning loop has no real sends yet, so no bucket is ready. The panel says
   so honestly.
@@ -96,16 +151,17 @@ Updated: stage 3, 2026-12-10.
 
 1. Add keys to `.env`: `TAVILY_API_KEY`, `AGENTMAIL_API_KEY`,
    `AGENTMAIL_INBOX_ID`, `MAIL_FROM_EMAIL`; Supabase values if used.
-2. Set `limits.warmup.startDate` to the first send day.
-3. Add a postal address to the signature (US commercial email rule).
-4. Run `npm run find:leads`, check the kept leads, then `npm run enrich`.
-5. Enable the cron lines from the README (daily + weekly learn).
+2. Run `npm run find:leads`, check kept leads against the new filters, then
+   `npm run enrich -- --force` on the existing 262 to re-check the 7 emails.
+3. Work the channel list: calls first, then forms and social. Email stays the
+   smallest pool on purpose.
+4. Enable the cron lines from the README (daily + weekly learn).
 
 ## Config files
 
 | File | Controls |
 | --- | --- |
-| `config/rules.json` | lead quality, call sheet, enrichment, economics, markets + denylist, learning, sender |
+| `config/rules.json` | lead quality, call sheet, enrichment, economics, markets + denylist, learning, sender, email trust |
 | `config/limits.json` | warm-up ramp, daily caps |
 | `config/leads.json` | markets, cities, categories, search phrases, directory hosts |
 | `config/scoring.json` | weights, presets, scales, bands, thresholds |
