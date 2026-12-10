@@ -1,5 +1,5 @@
 // Nominatim business search: the one public source that answers this machine.
-// It needs no key, it answers for a city by design, and its extratags carry
+// It needs no key, it answers for a city box by design, and its extratags carry
 // phone, website and opening hours.
 //
 // One query for each city box and trade term. A page holds at most 50 rows, so
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { businessFromTags, osmLead, type OsmBusiness } from './osm';
 import { duplicateReason, normalizeName, normalizePhone } from './leadQuality';
-import { finderGuard } from '../../src/lib/place';
+import { ohioRecord } from '../../src/lib/place';
 import { root } from './env.mjs';
 import type { Lead } from '../../src/lib/types';
 
@@ -108,8 +108,9 @@ export function nominatimBusinesses(rows: NominatimRow[], city: string, term: st
     const business = businessFromTags(clean, { type: String(row.osm_type ?? 'node'), id: Number(row.osm_id) }, city, label ?? term);
     if (!business) continue;
     // The finder guard: the source address must be in Ohio, and the phone must
-    // use an Ohio area code. A phone that fails is cleared, not carried.
-    const guard = finderGuard({
+    // use an Ohio area code. A record from another state is dropped, never
+    // filed under the Ohio town whose name it shares.
+    const guard = ohioRecord({
       state: 'OH',
       city,
       phone: business.phone,
@@ -206,8 +207,8 @@ function termsFor(group: TradeGroup, cityIndex: number, day: number, perGroup: n
   return Array.from({ length: take }, (_, i) => terms[(start + i) % terms.length]);
 }
 
-// Every trade group in one town, page by page, until the source is done. A
-// blocked answer stops the whole run at once: no more requests after a 403 or
+// Every trade group in one town box, page by page, until the source is done.
+// A blocked answer stops the whole run at once: no more requests after a 403 or
 // a 429.
 export async function topUpFromNominatim(
   leads: Lead[],
