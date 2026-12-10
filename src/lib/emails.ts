@@ -5,75 +5,100 @@ export function signature(cfg: EmailConfig): string {
   return `${cfg.sender.name}\n${cfg.sender.business}\n${cfg.sender.email}`;
 }
 
-export function observationFor(lead: Lead, manyUnanswered = 3): string {
+const known = (n: number | undefined | null): n is number => typeof n === 'number' && Number.isFinite(n);
+
+// Returns a sentence only when the lead's own data supports it. Otherwise null.
+export function observationFor(lead: Lead, manyUnanswered = 3): string | null {
   const w = lead.website.status;
   if (w === 'none') return `I could not find a website for ${lead.business} when I looked.`;
-  if (w === 'broken') return `The website link on your Google listing for ${lead.business} does not load.`;
+  if (w === 'broken') return `The website link I found for ${lead.business} does not load.`;
   if (w === 'not_mobile') return `Your website does not resize for a phone screen, so it is hard to read on a phone.`;
   if (w === 'outdated') return `Your website looks out of date next to other ${lead.category} sites in ${lead.neighborhood}.`;
-  if (lead.google.unansweredReviews >= manyUnanswered) {
+  if (known(lead.google.unansweredReviews) && lead.google.unansweredReviews >= manyUnanswered) {
     return `You have ${lead.google.unansweredReviews} Google reviews with no reply from you.`;
   }
-  if (!lead.social.platforms.length) return `I could not find an Instagram or Facebook page for ${lead.business}.`;
-  if (lead.social.lastPostDays !== null && lead.social.lastPostDays > 90) {
+  if (lead.social.known && !lead.social.platforms.length) return `I could not find an Instagram or Facebook page for ${lead.business}.`;
+  if (lead.social.known && lead.social.lastPostDays !== null && lead.social.lastPostDays > 90) {
     return `Your last post on ${lead.social.platforms[0] ?? 'social media'} was ${lead.social.lastPostDays} days ago.`;
   }
-  if (!lead.branding.logo) return `Your Google listing has ${lead.google.photos} photos and no logo I could find.`;
-  if (lead.branding.photos < 8) return `Your Google listing has only ${lead.google.photos} photos.`;
-  if (lead.google.rating < 4) return `Your Google rating is ${lead.google.rating.toFixed(1)} from ${lead.google.reviews} reviews.`;
-  if (lead.google.reviews < lead.google.categoryMedianReviews) {
+  if (lead.branding.logo === false) return `Your Google listing has no logo I could find.`;
+  if (known(lead.branding.photos) && lead.branding.photos < 8) return `Your listing shows only ${lead.branding.photos} photos.`;
+  if (known(lead.google.rating) && lead.google.rating < 4) {
+    return `Your Google rating is ${lead.google.rating.toFixed(1)} from ${lead.google.reviews ?? 'a few'} reviews.`;
+  }
+  if (known(lead.google.reviews) && known(lead.google.categoryMedianReviews) && lead.google.reviews < lead.google.categoryMedianReviews) {
     return `You have ${lead.google.reviews} Google reviews, fewer than most ${lead.category} businesses nearby.`;
   }
-  return `You have ${lead.google.reviews} Google reviews at ${lead.google.rating.toFixed(1)} stars and ${lead.google.photos} photos on your listing.`;
+  if (known(lead.google.reviews)) {
+    const rating = known(lead.google.rating) ? ` at ${lead.google.rating.toFixed(1)} stars` : '';
+    return `Your listing shows ${lead.google.reviews} Google reviews${rating}.`;
+  }
+  return null;
 }
 
-function fill(text: string, lead: Lead, offer: OfferDecision, cfg: EmailConfig, observation: string): string {
+function fill(text: string, lead: Lead, observation: string, cfg: EmailConfig, offer?: OfferDecision): string {
   return text
     .replaceAll('{{business}}', lead.business)
     .replaceAll('{{neighborhood}}', lead.neighborhood)
     .replaceAll('{{category}}', lead.category)
     .replaceAll('{{observation}}', observation)
+    .replaceAll('{{offer}}', offer?.label ?? '')
+    .replaceAll('{{price}}', offer?.priceLabel ?? '')
+    .replaceAll('{{priceNote}}', offer?.priceNote ?? '')
     .replaceAll('{{signature}}', signature(cfg))
     .replaceAll('{{optOut}}', cfg.optOut);
 }
 
 function factsFor(lead: Lead, offer: OfferDecision, cfg: EmailConfig, observation: string) {
-  const facts = [
+  return [
     { label: 'Business', value: `${lead.business} — ${lead.category}, ${lead.neighborhood}` },
     { label: 'Observation used', value: observation },
-    { label: 'Website', value: lead.website.status === 'none' ? 'none found' : lead.website.status.replace('_', ' ') },
+    { label: 'Website', value: lead.website.status === 'unknown' ? 'unknown' : lead.website.status.replace('_', ' ') },
     {
       label: 'Google',
-      value: `${lead.google.rating.toFixed(1)} stars, ${lead.google.reviews} reviews, ${lead.google.photos} photos${lead.google.verified ? '' : ', unverified'}`,
+      value:
+        known(lead.google.rating) || known(lead.google.reviews)
+          ? `${known(lead.google.rating) ? lead.google.rating.toFixed(1) : '?'} stars, ${known(lead.google.reviews) ? lead.google.reviews : '?'} reviews`
+          : 'unknown',
     },
-    { label: 'Unanswered reviews', value: `${lead.google.unansweredReviews} of ${lead.google.reviews}` },
+    { label: 'Unanswered reviews', value: known(lead.google.unansweredReviews) ? String(lead.google.unansweredReviews) : 'unknown' },
     {
       label: 'Social',
-      value: lead.social.platforms.length
-        ? `${lead.social.platforms.join(', ')} — last post ${lead.social.lastPostDays ?? 'unknown'} days ago`
-        : 'no profiles found',
+      value: lead.social.known
+        ? lead.social.platforms.length
+          ? `${lead.social.platforms.join(', ')} — last post ${lead.social.lastPostDays ?? 'unknown'} days ago`
+          : 'no profiles found'
+        : 'unknown',
     },
-    { label: 'Branding', value: `${lead.branding.logo ? 'logo found' : 'no logo'}, ${lead.branding.photos} brand photos` },
     { label: 'Best offer', value: `${offer.label} at ${offer.priceLabel}` },
+    { label: 'Source', value: lead.sources[0]?.url ?? 'none' },
     { label: 'Opt-out line', value: cfg.optOut },
     { label: 'Sender', value: `${cfg.sender.name}, ${cfg.sender.business}, ${cfg.sender.email}` },
   ];
-  return facts;
 }
 
-export function buildDraft(lead: Lead, offer: OfferDecision, cfg: EmailConfig, variantIndex = 0, manyUnanswered = 3): EmailDraft {
+export function buildDraft(
+  lead: Lead,
+  offer: OfferDecision,
+  cfg: EmailConfig,
+  variantIndex = 0,
+  manyUnanswered = 3,
+): EmailDraft | null {
+  const observation = observationFor(lead, manyUnanswered);
+  if (!observation) return null;
   const templates: EmailTemplate[] = cfg.templates[offer.id] ?? cfg.templates.website;
   const variant = ((variantIndex % templates.length) + templates.length) % templates.length;
   const template = templates[variant];
-  const observation = observationFor(lead, manyUnanswered);
-  const body = fill(template.body, lead, offer, cfg, observation);
-  const subject = fill(template.subject, lead, offer, cfg, observation).replaceAll('\n', ' ').trim();
+  const body = fill(template.body, lead, observation, cfg, offer);
+  const subject = fill(template.subject, lead, observation, cfg, offer).replaceAll('\n', ' ').trim();
   const allFacts = factsFor(lead, offer, cfg, observation);
   const facts = allFacts.filter((f) =>
-    template.facts.includes('business') && f.label === 'Business' ? true : template.facts.some((key) => factKeyMatches(key, f.label)),
+    ['Observation used', 'Opt-out line', 'Sender'].includes(f.label) ||
+    template.facts.some((key) => key === 'business' ? f.label === 'Business' : f.label.toLowerCase().includes(key === 'price' || key === 'offer' ? 'offer' : key)),
   );
   return {
     leadId: lead.id,
+    kind: 'first',
     subject,
     body,
     offer,
@@ -84,19 +109,23 @@ export function buildDraft(lead: Lead, offer: OfferDecision, cfg: EmailConfig, v
   };
 }
 
-function factKeyMatches(key: string, label: string): boolean {
-  const map: Record<string, string> = {
-    business: 'Business',
-    neighborhood: 'Business',
-    website: 'Website',
-    google: 'Google',
-    unanswered: 'Unanswered reviews',
-    social: 'Social',
-    branding: 'Branding',
-    offer: 'Best offer',
-    price: 'Best offer',
+export function buildFollowUpDraft(lead: Lead, offer: OfferDecision, cfg: EmailConfig, manyUnanswered = 3): EmailDraft | null {
+  const observation = observationFor(lead, manyUnanswered);
+  if (!observation) return null;
+  const template = cfg.followUp;
+  const body = fill(template.body, lead, observation, cfg, offer);
+  const subject = fill(template.subject, lead, observation, cfg, offer).replaceAll('\n', ' ').trim();
+  return {
+    leadId: lead.id,
+    kind: 'follow-up',
+    subject,
+    body,
+    offer,
+    observation,
+    facts: factsFor(lead, offer, cfg, observation).filter((f) => ['Business', 'Observation used', 'Best offer', 'Opt-out line', 'Sender'].includes(f.label)),
+    variant: 0,
+    templateId: template.id,
   };
-  return map[key] === label || label === 'Observation used' || label === 'Opt-out line' || label === 'Sender';
 }
 
 export function countWords(text: string): number {
@@ -150,49 +179,35 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
     failures.push('The sender name, business or email is missing or wrong.');
   }
 
-  if (!subject.trim()) {
-    failures.push('The subject is empty.');
-  }
-  if (subject.length > cfg.checks.subjectMaxLength) {
-    failures.push(`The subject is longer than ${cfg.checks.subjectMaxLength} characters.`);
-  }
-  if (subject === subject.toUpperCase() && /[A-Za-z]/.test(subject)) {
-    failures.push('The subject is in all caps.');
-  }
+  if (!subject.trim()) failures.push('The subject is empty.');
+  if (subject.length > cfg.checks.subjectMaxLength) failures.push(`The subject is longer than ${cfg.checks.subjectMaxLength} characters.`);
+  if (subject === subject.toUpperCase() && /[A-Za-z]/.test(subject)) failures.push('The subject is in all caps.');
   const bangs = (subject.match(/!/g) ?? []).length + (body.match(/!/g) ?? []).length;
-  if (bangs > cfg.checks.maxExclamation) {
-    failures.push(`More than ${cfg.checks.maxExclamation} exclamation mark in the subject and body.`);
-  }
+  if (bangs > cfg.checks.maxExclamation) failures.push(`More than ${cfg.checks.maxExclamation} exclamation mark in the subject and body.`);
 
   const lower = `${subject}\n${body}`.toLowerCase();
   const hits = cfg.checks.bannedWords.filter((word) => lower.includes(word.toLowerCase()));
-  if (hits.length) {
-    failures.push(`Banned hype words: ${hits.join(', ')}.`);
-  }
+  if (hits.length) failures.push(`Banned hype words: ${hits.join(', ')}.`);
 
-  if (words >= cfg.checks.maxWords) {
-    failures.push(`Too long: ${words} words, limit is under ${cfg.checks.maxWords}.`);
-  }
+  if (words >= cfg.checks.maxWords) failures.push(`Too long: ${words} words, limit is under ${cfg.checks.maxWords}.`);
 
   const questions = (body.match(/\?/g) ?? []).length;
-  if (questions !== 1) {
-    failures.push('The email needs exactly one clear ask (one question).');
-  }
+  if (questions !== 1) failures.push('The email needs exactly one clear ask (one question).');
 
   return { ok: failures.length === 0, failures, words };
 }
 
-export function emailsToCsv(rows: { draft: EmailDraft; lead: Lead; check: EmailCheck; sentAt?: string }[]): string {
+export function emailsToCsv(rows: { draft: EmailDraft | null; lead: Lead; check: EmailCheck; sentAt?: string }[]): string {
   const esc = (v: string | number | undefined) => `"${String(v ?? '').replaceAll('"', '""')}"`;
   const header = ['business', 'to', 'subject', 'body', 'offer', 'price', 'status', 'failures', 'sent_at'];
   const lines = rows.map(({ draft, lead, check, sentAt }) =>
     [
       lead.business,
       lead.email ?? '',
-      draft.subject,
-      draft.body,
-      `${draft.offer.label} ${draft.offer.priceLabel}`,
-      draft.offer.price,
+      draft?.subject ?? '',
+      draft?.body ?? '',
+      draft ? `${draft.offer.label} ${draft.offer.priceLabel}` : '',
+      draft?.offer.price ?? '',
       check.ok ? (sentAt ? 'sent' : 'ready') : 'held',
       check.failures.join(' | '),
       sentAt ?? '',
