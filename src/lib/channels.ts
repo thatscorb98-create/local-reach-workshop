@@ -249,30 +249,39 @@ function usable(lead: Lead): boolean {
   return lead.status === 'new' || lead.status === 'contacted';
 }
 
-// The day's queue. Each lead is worked through the best channel it really has.
-// Channels are filled round-robin in rank order, so a call-heavy list cannot
-// crowd out the forms and emails that are ready.
-export function dailyPlan(leads: Lead[], limit = rulesConfig.channels.planLimit): ChannelPlan {
-  const order: Channel[] = (['call', 'form', 'email', 'social'] as Channel[]).sort((a, b) => channelOrder[b] - channelOrder[a]);
-  const buckets: Record<Channel, { lead: Lead; option: ChannelOption }[]> = { call: [], form: [], email: [], social: [] };
+export interface PlanOptions {
+  // A channel this lead may not use today. The email channel uses this to keep
+  // its follow-up dates and opt-outs out of the plan.
+  channelAllowed?: (lead: Lead, channel: Channel) => boolean;
+  // A channel to try first, e.g. an email follow-up that is due.
+  preferred?: (lead: Lead) => Channel | null;
+}
+
+// The day's plan. Each lead takes the best channel it really has. The call
+// channel stops at the fixed call sheet (20), and a lead whose best channel is
+// full spills to its next channel, so the plan always says what the batch will
+// do. The email count in the plan is exactly the email queue.
+export function dailyPlan(leads: Lead[], limit = rulesConfig.channels.planLimit, options: PlanOptions = {}): ChannelPlan {
+  const capacity: Record<Channel, number> = {
+    call: rulesConfig.callSheet.size,
+    form: Number.POSITIVE_INFINITY,
+    email: Number.POSITIVE_INFINITY,
+    social: Number.POSITIVE_INFINITY,
+  };
+  const rows: { lead: Lead; option: ChannelOption }[] = [];
   for (const lead of leads) {
     if (!usable(lead)) continue;
-    const options = rankChannels(lead);
-    const best = options[0];
-    if (!best) continue;
-    buckets[best.channel].push({ lead, option: best });
-  }
-  const rows: { lead: Lead; option: ChannelOption }[] = [];
-  let took = true;
-  while (rows.length < limit && took) {
-    took = false;
-    for (const channel of order) {
-      const next = buckets[channel].shift();
-      if (!next) continue;
-      rows.push(next);
-      took = true;
-      if (rows.length >= limit) break;
-    }
+    const allowed = rankChannels(lead).filter((o) => (options.channelAllowed ? options.channelAllowed(lead, o.channel) : true));
+    if (!allowed.length) continue;
+    const preferred = options.preferred?.(lead) ?? null;
+    const ranked = preferred
+      ? [...allowed].sort((a, b) => (a.channel === preferred ? -1 : 0) - (b.channel === preferred ? -1 : 0))
+      : allowed;
+    const pick = ranked.find((o) => capacity[o.channel] > 0);
+    if (!pick) continue;
+    capacity[pick.channel] -= 1;
+    rows.push({ lead, option: pick });
+    if (rows.length >= limit) break;
   }
   const counts: Record<Channel | 'none', number> = { call: 0, form: 0, email: 0, social: 0, none: 0 };
   for (const row of rows) counts[row.option.channel] += 1;
