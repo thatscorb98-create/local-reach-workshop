@@ -3,103 +3,140 @@
 ## Data flow
 
 ```
-config/leads.json          queries, area, directory hosts
+config/leads.json + config/rules.json
+        │  markets rotate by day, 3 a day, denylist skipped
+        ▼
+scripts/find-leads.ts ── Tavily /search ──► scripts/lib/leadQuality.ts
+        │                                   one business only: no listicles,
+        │                                   chains, franchises, directories,
+        │                                   lead-gen or generic page names
+        ▼
+leads (own domain / listing / phone, source URLs, country + currency)
         │
         ▼
-scripts/find-leads.mjs ── Tavily /search ──► facts only
-        │                                   name, area, site, phone, email,
-        │                                   rating, reviews, source URL
+scripts/enrich-leads.ts ── robots.txt, /, /contact, /about ──► facts
+        │   email, phone, address, hours, viewport, HTTPS, form, © year
+        │   pages[{url,status,fetchedAt}] + data/enrich-cache.json (24 h)
         ▼
-public/data/leads.json   (or Supabase public.leads)
+public/data/leads.json  or  Supabase public.leads
         │
-        ├──► site: src/lib/leadSource.ts ──► App state ──► score, offers, UI
-        │
-        ▼
-src/lib/scoring.ts   score + best offer
-src/lib/emails.ts    draft + strict check
+        ├──► site: leadSource → App state → scoreLead → UI
         │
         ▼
-scripts/run-batch.ts  top 50 uncontacted, usable email, check, delay
+src/lib/scoring.ts     score, best offer, local price and floor
+src/lib/economics.ts   expected profit, cost per lead
+src/lib/callsheet.ts   fixed 20, fills, swaps, ticks, queue
+src/lib/warmup.ts      5 → 50 ramp, bounce hold, weekday floor
+        │
+        ▼
+scripts/run-batch.ts   profit order, warm-up cap, strict check, delay
         │                     │
         │                     └── AgentMail (default) / Resend / SMTP
         ▼
-data/send-log.jsonl + Supabase public.emails
+data/send-log.jsonl + Supabase public.emails (tokens, cost, offer, styles)
         │
         ▼
-lead fields: status=contacted, contactedAt, lastSentAt, followUps
+lead: contactedAt, lastSentAt, followUps
         │
         ▼
-scripts/sync-inbox.mjs  AgentMail inbox ──► replied / bounced / opted_out
+scripts/sync-inbox.mjs  replies / bounces / opt-outs
+        │
+        ▼
+scripts/learn.ts  buckets → 30 sends → promote winner → config/experiments.json
 ```
 
 ## One rule engine, two callers
 
-`src/lib/batches.ts` and `src/lib/emails.ts` hold eligibility, draft building
-and the strict check. The browser imports them directly. `scripts/run-batch.ts`
-imports the same files through `tsx`, so the scheduler cannot disagree with the
-site about who may receive an email.
+`src/lib/scoring.ts`, `emails.ts`, `batches.ts` and `callsheet.ts` hold the
+scoring, drafts, eligibility and sheet rules. The browser imports them directly.
+`scripts/run-batch.ts` imports the same files through `tsx`, and
+`scripts/find-leads.ts` / `enrich-leads.ts` import `src/lib/rules.ts` and the
+quality filter, so the scheduler and the site cannot disagree.
 
-`src/lib/batches.ts`:
+## Rules and config
 
-- `sendsFor(lead)`: 0, 1 or 2, from `contactedAt`/`lastSentAt`/`followUps`.
-- `emailEligibility(lead)`: one readable reason or null.
-- `emailQueue(...)`: first emails by score, then due follow-ups, inside the cap.
-- `emailRows(...)`: drafts plus checks for the Emails page.
+| File | Holds |
+| --- | --- |
+| `config/rules.json` | lead-quality patterns and chain list, call sheet, enrichment, economics, market rotation + denylist, learning, sender limits |
+| `config/limits.json` | warm-up ramp, daily caps |
+| `config/leads.json` | markets (country, currency, cities), categories, search phrases, directory hosts |
+| `config/scoring.json` | weights, presets, scales, bands, thresholds |
+| `config/offers.json` | offers, prices for USD/CAD/GBP/EUR/AUD/NZD, floor share, rule order |
+| `config/email.json` | sender, opt-out, templates, strict check, follow-up wait |
+| `config/experiments.json` | active winners and the learning log |
+
+`src/lib/rules.ts` exports the typed configs, pricing helpers and
+`configIssues()`. It checks pairs such as the hot band vs the call-sheet
+threshold, warm band vs fallback threshold, sheet size vs daily call batch, the
+two daily email caps, the two follow-up waits, the warm-up top vs the daily cap,
+market codes vs the denylist, and a price + symbol for every currency. A
+conflict throws `ConfigConflictError` with both settings; the app shows a stop
+page with both names and values. `assertConfig()` runs at the start of every
+script. `scripts/rules-test.ts` runs in the build.
 
 ## Where the keys live
 
 | Key | Where | Reaches the browser? |
 | --- | --- | --- |
-| `TAVILY_API_KEY` | `.env`, finder script only | no |
-| `AGENTMAIL_API_KEY`, `AGENTMAIL_INBOX_ID` | `.env`, sender scripts and local API | no |
+| `TAVILY_API_KEY` | `.env`, finder only | no |
+| `AGENTMAIL_API_KEY`, `AGENTMAIL_INBOX_ID` | `.env`, sender and local API | no |
 | `RESEND_API_KEY`, `SMTP_*` | `.env`, sender only | no |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `.env`, scripts only | no |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | build env | yes, by design; anon is SELECT-only |
 
-`.env` is git-ignored. The public site is a static build; it has no sender. The
+`.env` is git-ignored. The public site is a static build with no sender. The
 local `scripts/serve.mjs` adds `/api/sender-status` and `/api/send` and keeps
 keys on the server.
 
 ## Storage
 
-- Browser: `localStorage` key `lrw.state.v2` — weights, notes, builds, call
-  ticks, send records. The old `lrw.state.v1` sample state is never read.
-- Local mode: `public/data/leads.json` (facts and outreach state) and
-  `data/send-log.jsonl` (one line per attempt).
-- Supabase mode: `leads` and `emails` are the source of truth for the scripts.
-  The site reads `leads` with the anon key. Notes and previews remain local.
+- Browser: `localStorage` key `lrw.state.v2` — leads, weights, notes, builds,
+  send records, call ticks, call log, daily sheets (slots + events).
+- Local mode: `public/data/leads.json`, `data/send-log.jsonl`,
+  `data/enrich-cache.json`.
+- Supabase mode: `leads` and `emails` for scripts; the site reads `leads` with
+  the anon key. Notes, previews and the sheet log remain local.
 
-## Follow-up state machine
+## Sheet state machine
 
 ```
-new ──first sent──► contacted (sends=1, followUps=0)
-                         │
-            4 days, no reply
-                         ▼
-                    follow-up sent (sends=2, followUps=1)
-                         │
-                         ▼
-                       stop (never emailed again)
+build day sheet
+  ├─ fills: every 80+ phone lead, then 65–79 best first, max 20
+  ├─ swap: a queued lead ≥ lowest + 10 takes that slot (logged, both scores)
+  └─ tick: done/not done with a note (logged, slots unchanged)
 
+next day → new sheet; previous sheets stay in local state
+```
+
+## Email state machine
+
+```
+new ──first sent──► contacted (sends=1)
+                         │  4 days, no reply
+                         ▼
+                    follow-up sent (sends=2, stop forever)
 any state ──reply──► replied (stop)
-any state ──bounce──► bounced (stop, doNotContact)
-any state ──stop/do-not-contact──► opted_out (stop, doNotContact)
+any state ──bounce──► bounced (stop)
+any state ──opt-out / do-not-contact──► opted_out (stop)
 ```
 
 ## Files
 
 ```
-src/lib/types.ts        Lead, EmailDraft, AppState and config types
-src/lib/scoring.ts      score, best offer, config imports
-src/lib/emails.ts       observation, draft, follow-up draft, strict check
-src/lib/batches.ts      eligibility, queue, call batch and script
-src/lib/leadSource.ts   Supabase -> leads.json -> none (never invented)
-src/lib/supabase.ts     read-only REST client and row mapping
-src/lib/store.ts        browser state and remote merge
-scripts/lib/env.mjs     .env loader and helpers
-scripts/lib/mailer.mjs  AgentMail / Resend / SMTP interface
-scripts/lib/leadsStore.mjs  lead + send-log storage (file or Supabase)
-scripts/lib/leadRows.mjs    Lead <-> leads row mapping
-scripts/serve.mjs       local static server + send API
-supabase/schema.sql     tables, RLS, anon SELECT policies
+src/lib/rules.ts         typed config, pricing, conflict validator
+src/lib/markets.ts       day plan: 3 markets, rotating cities and categories
+src/lib/scoring.ts       score, best offer, ranked offers, local price
+src/lib/economics.ts     expected profit, cost per lead
+src/lib/callsheet.ts     fixed sheet, fills, swaps, ticks, queue
+src/lib/callprofile.ts   profile script, background, objections
+src/lib/warmup.ts        ramp, bounce hold, weekday floor
+src/lib/experiments.ts   send buckets, 30-send learning, before/after log
+scripts/lib/leadQuality.ts  real-business filter and dedupe
+scripts/lib/enrich.ts       robots check, plain fetch, HTML extraction
+scripts/find-leads.ts       search -> filter -> merge -> save
+scripts/enrich-leads.ts     site fetch -> facts -> pages -> cache
+scripts/run-batch.ts        cron sender
+scripts/learn.ts            weekly learner
+scripts/rules-test.ts       one lead through every rule (build gate)
+supabase/schema.sql         tables, RLS, anon SELECT, stage 3 columns
 ```

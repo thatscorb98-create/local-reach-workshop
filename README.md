@@ -1,9 +1,10 @@
 # Local Reach Workshop — daily lead desk
 
-A lead desk for Corbin Sullivan at Local Reach Workshop, Cleveland. It finds
-real local businesses with Tavily, scores them, writes one personal email per
-lead, sends the day's batch through AgentMail, follows up once, runs 20 call
-scripts a day and builds branded client previews.
+A lead desk for Corbin Sullivan at Local Reach Workshop. It finds real local
+businesses worldwide with Tavily, enriches them from their own websites, scores
+them, ranks the day by expected profit, sends one checked email each through
+AgentMail, follows up once, runs a fixed 20-call sheet, and keeps a profile for
+every lead.
 
 There is **no sample data**. If nothing is loaded the pages say "No leads loaded
 yet" and show how to load real leads. The app never falls back to invented rows.
@@ -14,12 +15,15 @@ yet" and show how to load real leads. The app never falls back to invented rows.
 | --- | --- |
 | `npm install` | install dependencies |
 | `npm run dev` | site at http://localhost:3001 |
-| `npm run build` | `tsc --noEmit && vite build` into `dist/` |
-| `npm run find:leads` | Tavily search → `public/data/leads.json` (or Supabase) |
-| `npm run send:batch` | today's batch: top 50, strict check, delay, send log, one follow-up |
-| `npm run send:batch -- --dry-run` | print the batch, send nothing |
-| `npm run sync:inbox` | record replies, bounces and opt-outs from AgentMail |
-| `npm run mark -- --lead "Name" --do-not-contact` | hold one lead out by hand |
+| `npm run build` | typecheck, run the rule test, build `dist/` |
+| `npm run find:leads` | Tavily search → real-business filter → leads file / Supabase |
+| `npm run enrich` | read each lead's own website for email, phone, hours, site health |
+| `npm run send:batch` | warm-up-limited batch: top profit, strict check, delay, send log, follow-up |
+| `npm run daily` | find → enrich → send (the cron entry point) |
+| `npm run learn` | weekly: promote the best bucket after 30 sends, log before/after |
+| `npm run sync:inbox` | replies, bounces and opt-outs from AgentMail |
+| `npm run mark -- --lead "Name" --do-not-contact` | hold one lead by hand |
+| `npm run test:rules` | push one lead through every rule and assert the outcome |
 | `npm run send` | build, then serve locally with the send API |
 
 ## Environment
@@ -46,180 +50,185 @@ and `data/send-log.jsonl`.
 
 ```bash
 npm run find:leads
-# node scripts/find-leads.mjs --dry-run   list the plan, no network
-# node scripts/find-leads.mjs --limit 5   run five searches
+npm run find:leads -- --dry-run     # show the day's searches, no network
+npm run find:leads -- --limit 12
 ```
 
-The finder runs rotations of Cleveland searches for the categories that fit
-the offers: restaurants, cafes, barbers, salons, gyms, auto repair, plumbers,
-dentists, cleaning, landscaping, tattoo, pet care, bakeries and contractors.
-The queries target weak web presence, new openings and thin review counts. The
-list lives in `config/leads.json`; the daily rotation covers every category over
-a few runs.
+Markets rotate by day from `config/leads.json`: United States (Ohio first, then
+the rest), Canada, United Kingdom, Ireland, Australia and New Zealand. Three
+markets a day, 30 searches, English-first. Countries where cold email needs
+prior consent are on the denylist in `config/rules.json` and are never searched.
 
-Rules:
+A result becomes a lead only when it is clearly one business:
 
-- Only facts from the Tavily result: business name (from the result title),
-  category, area, website if shown, phone, email, rating, review count,
-  unanswered count and the source URL and title.
-- Numbers are read only from the sentence that mentions the business name.
-- A field that is not in the result stays empty. No phone, email, rating or
-  review count is ever invented.
-- Every lead stores `sources` and `fetchedAt`; the detail view shows them under
-  "Where this came from".
-- Dedupe is by business name plus area. Re-running merges facts, adds new
-  sources, and never touches send state.
-- Output: `public/data/leads.json`, or the `leads` table when
-  `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set.
-- Unrelated directory links (Yelp, Facebook, news) are not treated as the
-  business's own site; that stays "unknown" instead of a guess.
+- the title is not a listicle, roundup, "best X", guide or directory page;
+- the name does not start with a number, contain "best", "top", "near me", a
+  question, or a comma list of areas;
+- the business is not a national chain or a franchise with more than five
+  locations;
+- the URL is not a directory or aggregator host, and the page is not lead-gen;
+- it has its own domain, its own listing page, or a phone.
 
-The site loads Supabase when `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or the
-`VITE_`-prefixed names) were set at build time. Otherwise it reads
-`data/leads.json` next to the build. The service role key never reaches the
-browser: only the two read-only names are exposed.
+Every lead keeps its source URLs and `fetchedAt`. Unknown fields stay empty. No
+phone, email, rating or review count is ever invented. Dedupe is hard on name +
+city, own domain and phone. Re-running merges facts and never touches outreach
+state.
 
-## 2. Send: AgentMail default
+## 2. Enrich contacts for free
+
+```bash
+npm run enrich
+npm run enrich -- --limit 20
+```
+
+For each lead with its own site, the enricher:
+
+- checks `robots.txt`, then fetches `/`, `/contact` and `/about` (10 second
+  timeout, plain fetch, no browser);
+- reads email addresses, phone numbers, address, opening hours, mobile viewport,
+  HTTPS, a contact form and the copyright year;
+- records every page with URL, status and fetch time, so the profile shows where
+  each fact came from;
+- writes only what the page shows. If no email is found, the lead is marked
+  "no email found";
+- caches each domain in `data/enrich-cache.json` for 24 hours, so a re-run costs
+  nothing and no domain is fetched twice in a day.
+
+Site health sets the existing website signal: page does not load → broken, no
+mobile viewport → not mobile, old copyright or dated markup → outdated.
+
+## 3. Send
 
 The sender interface tries **AgentMail** first (key and inbox present), then
-**Resend**, then **SMTP**. All three send the same checked drafts.
+**Resend**, then **SMTP**.
 
 ```bash
 npm run send:batch
+npm run send:batch -- --dry-run
 ```
 
-For each run it takes the top 50 uncontacted graded leads that have a usable
-email, builds the draft from that lead's facts, runs the full strict check, and
-sends one at a time with a delay (30 seconds by default). Results go to
-`data/send-log.jsonl`, and to the Supabase `emails` table when configured. A
-send only marks the lead contacted when the provider returned success.
+Each run takes the top leads by expected profit, checks every draft with the
+strict check, sends one at a time with a delay, and writes the send log. A send
+marks a lead contacted only when the provider returned success.
 
-Follow-ups:
+Follow-ups: one, 4 days after the first email with no reply. Never a third email.
+Replied, bounced, opted-out and do-not-contact leads never enter a batch.
 
-- If a first email went out 4 days ago and there is no reply, one short
-  follow-up is due. It goes out on the next run.
-- After the follow-up, the lead is never emailed again: two emails per business,
-  maximum.
-- Replied, bounced, opted-out and do-not-contact leads never enter a batch. The
-  scheduler and the browser use the same eligibility function.
-- `npm run sync:inbox` reads the AgentMail inbox, matches senders against lead
-  emails, and records replies, bounces and stop requests.
-- By hand: `npm run mark -- --lead "Joe's Deli" --replied` (or `--bounced`,
-  `--do-not-contact`, `--new`).
+Warm-up (`config/limits.json`): 5 sends a day for 3 days, +5 every 3 days up to
+50. A bounce or complaint drops the step by 10 and pauses for 3 days. Once warm,
+a weekday keeps at least 10 sends. The Emails page shows the current stage.
+Set `warmup.startDate` to the first real sending day.
 
-The browser can also send: `npm run send` builds and serves the site with
-`/api/send`. That path has its own guard and the same daily cap. The public
-static site has no sender, so its Send button stays disabled.
+## 4. The fixed call sheet
 
-### Scheduled daily sender
+The Calls page holds **20 maximum, never 21**. A lead enters with a phone and a
+score of 80 or more. If fewer than 20 qualify, leads with 65–79 and a phone fill
+the places, best first, and the page says the sheet is short.
 
-Run from cron or any scheduler on a host that has the repo and `.env`:
+Only two things change a slot:
+
+1. you tick a call off with a note;
+2. a queued lead scores at least 10 points above the lowest lead on the sheet.
+   It takes that slot, and the swap is logged with both scores and the reason.
+
+Every fill, swap and tick is one line in the log under the sheet. Extra
+call-ready leads wait on the Queue page with their scores.
+
+Tapping a call lead opens its full profile on one page: business facts with a
+source link each, background (category, area, reviews, opening year, nearby
+competitors, oddities), the full score and reasons, every offer ranked with list
+price and floor, the call script (opening, three questions, price line, two
+objections with answers), email history, the call log (outcome, note, next step)
+and the preview builder.
+
+## 5. Money first
+
+The day is ranked by expected profit, not need:
+
+```
+P(contact) × P(reply) × P(close) × deal value (list price + usual upsell)
+− cost to reach
+```
+
+A need score of 50 or more is only the gate. The model, costs and gate live in
+`config/rules.json` → `economics`. The dashboard shows expected profit,
+recorded revenue, cost per lead and profit per lead. Every email stores its
+model tokens (0 — the writer is a template engine, not a language model), its
+cost, variant, subject style and opening style.
+
+## 6. One changer at a time
+
+`npm run learn` (weekly) looks at sends by category, country, offer, variant,
+weekday, hour, subject style and opening style. A value needs **30 sends** before
+it can win. The best reply rate is promoted, the worst retired, and the change is
+logged with before/after numbers. The Today page shows the panel
+"What changed and why". It never changes a price or a price floor.
+
+## 7. Supabase (24/7 data)
+
+1. Run `supabase/schema.sql` in the Supabase SQL editor. Run it again after an
+   upgrade: the stage 3 columns are added with `if not exists`.
+2. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the scripts, and
+   `SUPABASE_ANON_KEY` for the build.
+3. Build and deploy. The site reads `leads` with the anon key.
+
+Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`, `events`.
+RLS is on everywhere; the anon key has SELECT only. No key is committed.
+
+## 8. One place for the rules
+
+- `config/rules.json`: lead quality, call sheet, enrichment, economics, markets,
+  learning, sender limits.
+- `config/limits.json`: daily caps and the warm-up ramp.
+- `config/leads.json`: markets, cities, categories, search phrases, directory hosts.
+- `config/scoring.json`: score weights, bands, thresholds.
+- `config/offers.json`: offers, prices in six currencies, floor percentage.
+- `config/email.json`: sender, opt-out, templates, strict check, follow-up wait.
+
+The app validates the config on start. If two values conflict, it stops and
+prints both settings (name and value) instead of guessing. The same check runs
+in the scripts and in `npm run build` through `scripts/rules-test.ts`, which
+pushes one lead through every rule and asserts the outcome.
+
+Prices are in the lead's own currency: USD, CAD, GBP, EUR, AUD, NZD. An email
+draft must contain the local price label or the strict check holds it.
+
+## 9. Cron
 
 ```cron
 55 8 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run sync:inbox >> data/cron.log 2>&1
-0  9 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run find:leads >> data/cron.log 2>&1
-15 9 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run send:batch >> data/cron.log 2>&1
+0  9 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run daily >> data/cron.log 2>&1
+0 10 * * 1   cd /srv/local-reach-workshop && /usr/bin/npm run learn >> data/cron.log 2>&1
 ```
 
-The batch is safe to run more than once a day: a lead that was just emailed is
-not eligible again until the follow-up date, and never after two emails.
+`daily` is find → enrich → send. The batch is safe to run twice: a lead that was
+just emailed is not eligible again until the follow-up date, and never after two
+emails.
 
-## 3. Supabase (24/7 data)
-
-1. Run `supabase/schema.sql` in the Supabase SQL editor.
-2. Add to `.env`:
-   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the scripts.
-   - `SUPABASE_ANON_KEY` for the browser build (`VITE_SUPABASE_ANON_KEY` also works).
-3. Build and deploy. The site reads the `leads` table with the anon key.
-
-Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`,
-`events`. RLS is on everywhere; the anon key has SELECT only. Writes use the
-service role key, which stays on the server. No key is committed to this repo.
-
-The site reads its own copy of notes, builds and weights from browser storage;
-lead facts and send state come from Supabase when it is configured.
-
-## 4. The pages
+## 10. Pages
 
 | Page | What it does |
 | --- | --- |
-| **Today** | The day's leads, email and call counts, and one line that says what to do next. Honest empty state. |
-| **Leads** | Search, filters, sorts, CSV import, full score breakdown, outreach state, source links. |
-| **Emails** | Today's drafts and due follow-ups, held list with reasons, copy, CSV export, send controls. |
-| **Calls** | Today's 20 leads with phones, each with a script built from its own facts. |
-| **Scoring** | Every weight, presets, live ranking preview, export JSON. |
-| **How it works** | The score, offer rules, email check and data rules, read from config. |
+| **Today** | Profit-ranked day, warm-up stage, expected profit, revenue, cost, profit per lead, "What changed and why". |
+| **Leads** | Search, filters, CSV import, score, outreach state, source links, full profile. |
+| **Emails** | Warm-up stage, drafts and due follow-ups, held list, cost and profit per lead, send controls. |
+| **Calls** | The fixed 20, ticks, swaps log, queue link, full script per lead. |
+| **Lead profile** | Facts with sources, background, score, ranked offers, script, email history, call log, preview. |
+| **Scoring** | Every weight, presets, live ranking preview, export. |
+| **How it works** | The score, offer rules, email check and data rules. |
 
 Previews: `#/preview/<leadId>/<buildId>` with copy link, print / PDF, save HTML
-and a ready client message. Also recorded on the lead.
+and a ready client message.
 
-## 5. The strict check
-
-Every draft must pass all of this before it can send, in the browser and in the
-scheduler:
-
-1. Business name in the first two lines.
-2. One observation from that lead's own data, which still matches.
-3. The offer equals the rule's pick; the price equals that offer's price.
-4. Exact sender name, business and email.
-5. Exact opt-out line.
-6. Subject under 70 characters, not all caps, at most one exclamation mark.
-7. No banned hype words (see `config/email.json`).
-8. Body under 150 words.
-9. Exactly one question.
-
-A failed draft is held with its reasons. There is no override.
-
-## 6. Cold-mail rules
+## 11. Cold-mail rules
 
 - One email per business, two at most, second only after four days with no reply.
-- Say something true taken from the listing or search result.
-- Name one price. No hype, no deadlines, no "guaranteed".
+- Say something true from the listing or the page.
+- Name one price, in the local currency. No hype, no deadlines.
 - One ask: a short call.
 - Keep the opt-out line exact. A stop request means do not contact, forever.
-- US commercial email asks for a physical postal address in the message. Add
-  yours to the signature in `config/email.json` before real sending.
-
-## 7. CSV import
-
-On **Leads**, choose **Import CSV**. Only the business name is required. Map
-columns once; the app guesses from the header names. Rows merge by business name
-or phone. Imported leads are marked `csv`, have no source URL, and empty fields
-score as missing, not good. The file is read in the browser.
-
-## 8. Weights and offers
-
-- `config/scoring.json`: weights, presets, signal scales, bands, thresholds.
-- `config/offers.json`: offers, prices, rule order. First match wins.
-- `config/email.json`: sender, opt-out, caps, follow-up wait, banned words,
-  templates.
-- `config/leads.json`: finder area, categories, queries, directory hosts.
-
-## 9. Project map
-
-```
-config/                scoring, offers, email, lead search settings
-public/data/leads.json the real leads (empty until the finder runs)
-scripts/
-  find-leads.mjs       Tavily search -> facts only -> leads.json/Supabase
-  run-batch.ts         cron sender, uses src/lib for score/check
-  sync-inbox.mjs       AgentMail replies, bounces, opt-outs
-  mark.mjs             hold or reset one lead by hand
-  serve.mjs            local static server + send API
-  lib/                 env, mailer, lead storage, row mapping
-supabase/schema.sql    tables, RLS, anon read-only
-src/
-  lib/scoring.ts       score and offer rule
-  lib/emails.ts        draft, observation, strict check
-  lib/batches.ts       eligibility, daily queue, follow-up timing
-  lib/leadSource.ts    Supabase -> file -> empty
-  lib/supabase.ts      read-only browser client
-  lib/store.ts         browser state
-  pages/  components/
-```
-
-`PROGRESS.md` says what is done, next and blocked. `ARCHITECTURE.md` shows the
-data flow and where each key goes.
+- US commercial email asks for a physical postal address. Add yours to the
+  signature in `config/email.json` before real sending.
 
 ## Not included
 

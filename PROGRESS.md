@@ -1,86 +1,135 @@
 # Progress
 
-Updated: stage 2, 2026-12-10.
+Updated: stage 3, 2026-12-10.
 
 ## Done
 
-- Removed all sample data: seed file, generator, Google Places script,
-  "Sample data" labels and every fallback to invented rows. Storage key moved to
-  `lrw.state.v2`; old sample state is never read.
-- Honest empty states: "No leads loaded yet" on Today, Leads, Emails and Calls,
-  with the finder command and CSV import.
-- Tavily finder (`npm run find:leads`): 14 Cleveland categories, facts only from
-  result text, source URLs and `fetchedAt` per lead, dedupe by name + area, safe
-  re-run, `--dry-run` and `--limit`. Writes `public/data/leads.json` or Supabase.
-- Scoring engine updated for unknown fields: missing rating/review/site data
-  scores 0 for that signal and is shown as unknown, never invented.
-- AgentMail is the default sender, then Resend, then SMTP, behind one interface.
-- Cron sender (`npm run send:batch`): top 50 uncontacted graded leads with a
-  usable email, full strict check, delay between sends, send log, and Supabase
-  `emails` rows. Marks a lead contacted only when the provider returns success.
-- Follow-ups: one, 4 days after the first email with no reply; never a third
-  email; never to replied, bounced, opted-out or do-not-contact leads.
-- Reply sync (`npm run sync:inbox`) and manual marking (`npm run mark`).
-- Outreach shown per lead: contacted and when, replies, follow-ups used,
-  bounce/opt-out, plus source links under "Where this came from".
-- Supabase: `supabase/schema.sql` with the 7 tables, RLS on, anon SELECT only.
-  Browser reads Supabase when `SUPABASE_URL`/`SUPABASE_ANON_KEY` (or the
-  `VITE_` names) are set; otherwise the leads file; otherwise empty.
-- Stage 1 kept: scoring page, previews, calls, CSV import, strict check.
+### Stage 3 (this round)
+
+- **A. Lead quality.** The finder keeps only one real business per result. It
+  rejects listicles and roundups ("4 Independent …", "24/7 Emergency …"),
+  directory and aggregator hosts, national chains, franchises with more than
+  five locations, lead-gen pages, generic page names ("About Us"), names that
+  start with a number, contain "best/top/near me" or a question, and comma area
+  lists. A lead needs its own domain, its own listing page or a phone. Dedupe is
+  hard on name + city, own domain and phone. Rejections are counted by reason.
+- **B. Enrichment.** `npm run enrich` reads each lead's own site: robots.txt
+  first, then `/`, `/contact`, `/about` (10 s timeout, plain fetch). It pulls
+  email, phone, address, hours, mobile viewport, HTTPS, contact form and
+  copyright year, records every page (URL, status, fetchedAt) and marks
+  "no email found" when nothing is found. Site health feeds the existing website
+  signal. Cache: `data/enrich-cache.json`, 24 h per domain. Daily order:
+  find → enrich → send (`npm run daily`).
+- **C. Markets.** `config/leads.json` is a list of markets (US starting with
+  Ohio, then the rest; Canada; UK; Ireland; Australia; New Zealand) with cities,
+  currency and locale. Three markets rotate per day. A country denylist (Germany
+  and similar) skips places where cold email without consent is illegal. Leads
+  carry country and currency, and offers are priced in USD/CAD/GBP/EUR/AUD/NZD.
+  Emails use the local price and the strict check enforces it.
+- **D. Fixed 20-call sheet.** Max 20. Entries need a phone and 80+, then 65–79
+  best first; a short sheet says so. Only a tick or a 10-point swap changes a
+  slot. Every fill, swap and tick is logged in one line under the sheet. Extra
+  call-ready leads wait on `#/calls/queue` with their scores.
+- **E. Lead profile.** `#/lead/<id>` shows facts with a source link each,
+  background (reviews, opening year, nearby competitors, oddities), the full
+  score with reasons, all offers ranked with list price and floor, the script
+  (opening, three questions, price line, two objections), email history, the call
+  log with outcome/note/next step, and the preview builder. Call leads open it.
+- **F. Money first.** The dashboard ranks by expected profit (P(contact) ×
+  P(reply) × P(close) × deal value − cost) and shows expected profit, revenue,
+  cost per lead and profit per lead. 50+ need is only the gate. Every send stores
+  model tokens (0, template writer), cost, variant, subject/opening style.
+- **G. Learning.** `npm run learn` buckets sends by category, country, offer,
+  variant, weekday, hour, subject style and opening style; needs 30 sends per
+  value; promotes the winner, retires the worst, logs before/after. The Today
+  page has the "What changed and why" panel. Prices and floors never change.
+- **H. Warm-up.** `config/limits.json`: 5 sends a day for 3 days, +5 every 3
+  days to 50; a bounce or complaint drops 10 and pauses 3 days; once warm a
+  weekday keeps at least 10. The Emails page shows the stage and remaining sends;
+  `send:batch` respects the cap.
+- **I. One place for rules.** All rules live in `config/rules.json` plus the
+  existing config files. `src/lib/rules.ts` validates on start and stops with
+  both conflicting settings printed. `scripts/rules-test.ts` pushes one lead
+  through every rule and runs inside `npm run build`.
+- Supabase: `supabase/schema.sql` gains country, currency, pages, enrichment,
+  no-email flag, email tokens/cost/variant/styles/outcome and call next step.
 - Docs: this file, `ARCHITECTURE.md`, rewritten `README.md`.
-- Deployed: https://local-reach-workshop-xq2rx6.freebuff.site (production) and
-  https://local-reach-workshop-xq2rx6-preview.freebuff.site (preview).
-- Checked on the live production build: honest empty state, no "Sample data"
-  text, `data/leads.json` served, phone width 390 px with no page overflow.
-- Pushed to https://github.com/thatscorb98-create/local-reach-workshop and a
-  fresh clone was installed and built (`npm install && npm run build`).
 
-## In progress
+### Stage 2 and stage 1 (kept)
 
-- Nothing.
+- No sample data anywhere; honest empty states.
+- Tavily finder, scoring engine, offer rules, previews, calls, CSV import, strict
+  email check.
+- AgentMail default sender, Resend/SMTP fallbacks.
+- Sender: top 50, strict check, delay, send log, one follow-up after 4 days,
+  never a third email, never replied/bounced/opted-out/do-not-contact.
+- Supabase 7 tables, RLS, anon read-only.
+
+## Verified in this round
+
+- `npm run build` passes: TypeScript, all 11 rule-test groups, Vite build.
+- Finder `--dry-run`: 30 searches across three markets, local currency per
+  market, no denied country.
+- Enricher ran on a real public page: fetched robots + page, recorded status and
+  fetch time, set the site to not-mobile, wrote no email, and a second run used
+  the cache with zero fetches.
+- Phone width 390 px checked on Today, Calls, Queue, Emails and Lead profile:
+  no page overflow, no console errors.
+- Call sheet: 20 slots from 29 leads, 2 waiting in the queue, tick written to the
+  log with time and score.
+- Rule test: listicle/chain/directory rejection, dedupe, currency pricing, strict
+  check in USD and GBP, one follow-up, 20-slot sheet and 10-point swap, warm-up
+  ramp/hold, profit, learning with 30 sends.
+
+## Blocked / not tested
+
+- No real Tavily key in this build, so `find:leads` has not been run live this
+  round. The attached stage 2 file was used to find the quality problems; the
+  new filter was tested on named cases.
+- No AgentMail key, so no real send and no real `sync:inbox`. The strict check
+  was tested with fixtures in USD and GBP.
+- No Supabase project here: the schema was written, not applied.
+- The learning loop has no real sends yet, so no bucket is ready. The panel says
+  so honestly.
 
 ## Next
 
-- Add the real keys in `.env`: `TAVILY_API_KEY`, `AGENTMAIL_API_KEY`,
-  `AGENTMAIL_INBOX_ID`, `MAIL_FROM_EMAIL`, and the Supabase values.
-- Run `npm run find:leads` once by hand, check the leads and source links, then
-  enable the cron entries from the README.
-- Add a postal address to the signature in `config/email.json` before real
-  sending (US commercial email rule).
-
-## Blocked
-
-- No real Tavily or AgentMail key in this build, so the live search and a real
-  send could not be run. The finder dry run, batch dry run and the no-key paths
-  were tested; a live provider response was not.
-- No Supabase project URL in this build, so the site was tested against the
-  empty local file, not a live table. The schema was written, not applied.
-- `npm run sync:inbox` could not be run against a real inbox. Its API shape is
-  the documented AgentMail message list; confirm field names on first run.
+1. Add keys to `.env`: `TAVILY_API_KEY`, `AGENTMAIL_API_KEY`,
+   `AGENTMAIL_INBOX_ID`, `MAIL_FROM_EMAIL`; Supabase values if used.
+2. Set `limits.warmup.startDate` to the first send day.
+3. Add a postal address to the signature (US commercial email rule).
+4. Run `npm run find:leads`, check the kept leads, then `npm run enrich`.
+5. Enable the cron lines from the README (daily + weekly learn).
 
 ## Config files
 
 | File | Controls |
 | --- | --- |
-| `config/scoring.json` | weights, presets, signal scales, bands, thresholds |
-| `config/offers.json` | offers, prices, rule order, fallback |
-| `config/email.json` | sender, opt-out, caps, send delay, follow-up wait, templates, banned words |
-| `config/leads.json` | search area, categories and queries, directory hosts, output path |
+| `config/rules.json` | lead quality, call sheet, enrichment, economics, markets + denylist, learning, sender |
+| `config/limits.json` | warm-up ramp, daily caps |
+| `config/leads.json` | markets, cities, categories, search phrases, directory hosts |
+| `config/scoring.json` | weights, presets, scales, bands, thresholds |
+| `config/offers.json` | offers, six-currency prices, floor percentage, rule order |
+| `config/email.json` | sender, opt-out, templates, strict check, follow-up wait |
+| `config/experiments.json` | active winners and the change log written by `npm run learn` |
 
 ## Commands
 
 ```bash
 npm install
-npm run dev                  # http://localhost:3001
-npm run build
+npm run dev
+npm run build            # typecheck + rule test + build
+npm run test:rules
 
-npm run find:leads           # Tavily -> leads.json/Supabase
+npm run find:leads
 npm run find:leads -- --dry-run
-
-npm run send:batch           # cron sender (needs a mail key)
+npm run enrich
+npm run enrich -- --limit 20
+npm run daily            # find -> enrich -> send
+npm run send:batch
 npm run send:batch -- --dry-run
-npm run sync:inbox           # replies/bounces/opt-outs from AgentMail
+npm run learn            # weekly
+npm run sync:inbox
 npm run mark -- --lead "Name" --do-not-contact
-
-npm run send                 # local site + send API
+npm run send             # local site + send API
 ```
