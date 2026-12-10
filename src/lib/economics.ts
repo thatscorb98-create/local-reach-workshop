@@ -17,6 +17,12 @@ export interface Economics {
   expectedProfitLocal: number;
 }
 
+// One price, one currency, one place to convert for a combined money figure.
+export function convertToUsd(amount: number, currency: string): number {
+  const fx = e.currencyToUsd[currency as keyof typeof e.currencyToUsd] ?? 1;
+  return amount * fx;
+}
+
 export function emailCost(tokens = 0): number {
   return e.costPerEmailUsd + (tokens / 1000) * e.modelCostPer1kTokensUsd;
 }
