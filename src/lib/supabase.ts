@@ -24,6 +24,11 @@ interface LeadRow {
   distance_miles: number | string | null;
   phone: string | null;
   email: string | null;
+  email_status: string | null;
+  email_reason: string | null;
+  email_source: string | null;
+  contact_form: { url: string; fields: string[] } | string | null;
+  social_page: { platform: string; url: string } | string | null;
   hours_listed: boolean | null;
   website_status: string | null;
   website_url: string | null;
@@ -103,6 +108,11 @@ export function leadFromRow(row: LeadRow): Lead {
     ...(num(row.distance_miles) !== undefined ? { distanceMiles: num(row.distance_miles) } : {}),
     ...(row.phone ? { phone: row.phone } : {}),
     ...(row.email ? { email: row.email } : {}),
+    ...(row.email_status === 'verified' || row.email_status === 'unverified' ? { emailStatus: row.email_status } : {}),
+    ...(row.email_reason ? { emailReason: row.email_reason } : {}),
+    ...(row.email_source ? { emailSource: row.email_source } : {}),
+    ...(row.contact_form ? { contactForm: typeof row.contact_form === 'string' ? JSON.parse(row.contact_form) : row.contact_form } : {}),
+    ...(row.social_page ? { socialPage: typeof row.social_page === 'string' ? JSON.parse(row.social_page) : row.social_page } : {}),
     ...(row.hours_listed !== null ? { hoursListed: row.hours_listed } : {}),
     website: { status: row.website_url ? (website === 'unknown' ? 'unknown' : website) : website, ...(row.website_url ? { url: row.website_url } : {}) },
     google: {

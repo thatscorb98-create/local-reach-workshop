@@ -17,6 +17,7 @@ import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { leadEconomics, emailCost } from '../src/lib/economics';
 import { warmupStatus } from '../src/lib/warmup';
+import { hasVerifiedEmail } from '../src/lib/channels';
 import { readSendLog } from './lib/leadsStore.mjs';
 import type { Lead } from '../src/lib/types';
 
@@ -59,10 +60,17 @@ if (!dryRun && warm.remaining === 0) {
   process.exit(0);
 }
 
-const emailOk = (lead: Lead): boolean => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((lead.email ?? '').trim());
+const emailOk = (lead: Lead): boolean =>
+  hasVerifiedEmail(lead) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((lead.email ?? '').trim());
 
-const queue = emailQueue(leads, [], today)
-  .filter(({ lead }) => emailOk(lead))
+const verifiedPool = emailQueue(leads, [], today).filter(({ lead }) => emailOk(lead));
+if (verifiedPool.length < warmCap) {
+  console.log(
+    `Verified-email shortfall: warm-up allows ${warmCap} today, ${verifiedPool.length} verified address${verifiedPool.length === 1 ? '' : 'es'} available. Sending what there is; the bar is not lowered.`,
+  );
+}
+
+const queue = verifiedPool
   .slice(0, Math.min(limit > 0 ? limit : emailConfig.daily.emailCap, warmCap))
   .sort((a, b) => leadEconomics(b.lead).expectedProfitUsd - leadEconomics(a.lead).expectedProfitUsd);
 
