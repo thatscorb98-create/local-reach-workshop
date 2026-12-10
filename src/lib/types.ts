@@ -4,6 +4,39 @@ export type LeadSource = 'search' | 'csv' | 'supabase';
 export type OfferId = 'website' | 'reviews' | 'social' | 'design';
 export type SignalId = 'website' | 'google' | 'unanswered' | 'social' | 'contact' | 'offerFit' | 'distance';
 export type Currency = 'USD' | 'CAD' | 'GBP' | 'EUR' | 'AUD' | 'NZD';
+export type EmailStatus = 'verified' | 'unverified';
+export type Channel = 'call' | 'email' | 'form' | 'social';
+
+export interface EmailInfo {
+  address: string;
+  status: EmailStatus;
+  reason: string;
+  sourceUrl?: string;
+}
+
+export interface ChannelOption {
+  channel: Channel;
+  label: string;
+  value: string;
+  reason: string;
+  score: number;
+}
+
+export interface ContactFormInfo {
+  url: string;
+  fields: string[];
+}
+
+export interface SocialPageInfo {
+  platform: 'Facebook' | 'Instagram';
+  url: string;
+}
+
+export interface FormLogEntry {
+  at: string;
+  channel: 'form' | 'social';
+  note: string;
+}
 
 export interface LeadNote {
   id: string;
@@ -47,6 +80,11 @@ export interface Enrichment {
   https: boolean | null;
   mobileViewport: boolean | null;
   contactForm: boolean | null;
+  contactFormUrl?: string;
+  contactFormFields?: string[];
+  socialUrl?: string;
+  socialPlatform?: 'Facebook' | 'Instagram';
+  emailChecks?: EmailInfo[];
   copyrightYear?: number;
   oldCopyright: boolean | null;
   hours?: string;
@@ -66,6 +104,11 @@ export interface Lead {
   distanceMiles?: number;
   phone?: string;
   email?: string;
+  emailStatus?: EmailStatus;
+  emailReason?: string;
+  emailSource?: string;
+  contactForm?: ContactFormInfo;
+  socialPage?: SocialPageInfo;
   hoursListed?: boolean;
   openedAt?: string;
   website: { status: WebsiteStatus; url?: string };
@@ -188,7 +231,7 @@ export interface EmailTemplate {
 }
 
 export interface EmailConfig {
-  sender: { name: string; business: string; email: string };
+  sender: { name: string; business: string; email: string; address?: string };
   optOut: string;
   daily: {
     emailCap: number;
@@ -325,6 +368,7 @@ export interface AppState {
   outreach: Record<string, OutreachInfo>;
   sheets: Record<string, SheetState>;
   callLog: Record<string, CallLogEntry[]>;
+  formLog: Record<string, FormLogEntry[]>;
   loadStatus: LoadStatus;
   loadSource?: 'supabase' | 'file';
   loadError?: string;
