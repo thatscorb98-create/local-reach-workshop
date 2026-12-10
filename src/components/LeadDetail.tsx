@@ -32,10 +32,14 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
             <div className="row tight" style={{ marginBottom: 6 }}>
               <span className="chip">{lead.category}</span>
               <span className="chip">{lead.source === 'search' ? 'found by search' : lead.source}</span>
+              <span className="chip">
+                {lead.countryCode ?? 'US'} · {lead.currency ?? 'USD'}
+              </span>
             </div>
             <h2>{lead.business}</h2>
             <p className="small muted" style={{ marginTop: 3 }}>
               {lead.neighborhood}
+              {lead.country ? `, ${lead.country}` : ''}
               {typeof lead.distanceMiles === 'number' ? ` · ${miles(lead.distanceMiles)} from base` : ''}
             </p>
           </div>
@@ -62,6 +66,15 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
             <div className="row" style={{ marginTop: 10 }}>
               <button className="btn primary sm" onClick={() => setBuilding(true)}>
                 Build deliverable
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => {
+                  onClose();
+                  navigate(`/lead/${lead.id}`);
+                }}
+              >
+                Full profile ↗
               </button>
               {lead.email ? (
                 <a className="btn sm" href={`mailto:${lead.email}?subject=${encodeURIComponent(`A quick note about ${lead.business}`)}`}>
@@ -163,7 +176,15 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
               </div>
               <div className="row spread">
                 <span className="small muted">Hours listed</span>
-                <span className="small">{lead.hoursListed === true ? 'Yes' : lead.hoursListed === false ? 'No' : 'not in the source'}</span>
+                <span className="small">
+                  {lead.hoursListed === true ? lead.enrichment?.hours ?? 'Yes' : lead.hoursListed === false ? 'No' : 'not in the source'}
+                </span>
+              </div>
+              <div className="row spread">
+                <span className="small muted">Country / currency</span>
+                <span className="small">
+                  {lead.country ?? 'not recorded'} · {lead.currency ?? 'USD'}
+                </span>
               </div>
               <div className="row spread">
                 <span className="small muted">Social</span>
@@ -200,10 +221,20 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
                     <span className="muted">seen {fmtDateTime(s.seenAt)}</span>
                   </div>
                 ))}
+                {lead.enrichment?.pages?.length ? (
+                  <div className="small muted">
+                    Pages read:{' '}
+                    {lead.enrichment.pages.map((p) => (
+                      <span key={p.url} className="page-chip">
+                        {p.kind} · {p.status ?? 'no status'} · {fmtDateTime(p.fetchedAt)}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 <span className="small muted">Lead fetched {fmtDateTime(lead.fetchedAt)}. Fields that were not in these results are left empty on purpose.</span>
               </div>
             ) : (
-              <p className="small muted">No source URL on this lead{sources ? '' : ''}. CSV leads keep the file you imported as their source.</p>
+              <p className="small muted">No source URL on this lead. CSV leads keep the file you imported as their source.</p>
             )}
           </section>
 
