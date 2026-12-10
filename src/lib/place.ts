@@ -7,6 +7,7 @@ export interface GeoConfig {
   areaCodes: Record<string, string[]>;
   stateNames: Record<string, string>;
   ambiguousCities: string[];
+  greaterCleveland: string[];
 }
 
 export const geoConfig = geoJson as GeoConfig;
@@ -70,6 +71,12 @@ export function looksPlaceholder(phone: string | undefined): boolean {
   if (digits.length < 10) return true;
   const exchange = digits.slice(3, 6);
   return exchange === '555';
+}
+
+// A town in the Cleveland area, where the desk works first.
+export function isGreaterCleveland(city: string): boolean {
+  const needle = String(city ?? '').trim().toLowerCase();
+  return Boolean(needle) && geoConfig.greaterCleveland.some((c) => c.toLowerCase() === needle);
 }
 
 // A city name that exists in more than one state. The name alone never decides.
