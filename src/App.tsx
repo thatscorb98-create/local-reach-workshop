@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { currentPath, navigate } from './lib/router';
 import { useAppState } from './lib/useStore';
-import { mergeLeads } from './lib/store';
+import { mergeLeads, setLoad } from './lib/store';
+import { loadRemoteLeads } from './lib/leadSource';
 import { TodayPage } from './pages/Today';
 import { LeadsPage } from './pages/Leads';
 import { EmailsPage } from './pages/Emails';
@@ -9,7 +10,6 @@ import { CallsPage } from './pages/Calls';
 import { ScoringPage } from './pages/Scoring';
 import { HowItWorksPage } from './pages/HowItWorks';
 import { PreviewPage } from './pages/Preview';
-import type { Lead } from './lib/types';
 
 const tabs = [
   { path: '/today', label: 'Today' },
@@ -37,13 +37,21 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${import.meta.env.BASE_URL}data/leads.live.json`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { leads?: Lead[]; generatedAt?: string } | null) => {
-        if (!cancelled && data?.leads?.length) mergeLeads(data.leads, 'live', data.generatedAt);
+    setLoad({ loadStatus: 'loading', loadError: undefined });
+    loadRemoteLeads()
+      .then((remote) => {
+        if (cancelled) return;
+        if (remote.leads.length) mergeLeads(remote.leads, remote.source === 'supabase' ? 'supabase' : 'search', remote.fetchedAt);
+        setLoad({
+          loadStatus: remote.error ? 'error' : 'ready',
+          loadSource: remote.source === 'none' ? undefined : remote.source,
+          loadError: remote.error,
+          lastLoadedAt: new Date().toISOString(),
+        });
       })
-      .catch(() => {
-        /* live source is optional */
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLoad({ loadStatus: 'error', loadError: err instanceof Error ? err.message : 'Could not load leads' });
       });
     return () => {
       cancelled = true;
@@ -77,7 +85,8 @@ export default function App() {
               </button>
             ))}
           </nav>
-          {state.leads.some((l) => l.source === 'sample') ? <span className="sample-flag">Sample data</span> : null}
+          {state.loadStatus === 'loading' ? <span className="chip">Loading leads…</span> : null}
+          {state.loadSource ? <span className="chip">{state.loadSource === 'supabase' ? 'Supabase' : 'leads.json'}</span> : null}
         </div>
       </header>
 
@@ -93,7 +102,7 @@ export default function App() {
       <footer className="footer">
         <div className="footer-inner">
           <span>Local Reach Workshop · Cleveland, Ohio · {state.leads.length} leads in this browser</span>
-          <span>Weights: config/scoring.json · Email rules: config/email.json · No backend</span>
+          <span>Weights: config/scoring.json · Email rules: config/email.json · Supabase or local JSON</span>
         </div>
       </footer>
     </div>

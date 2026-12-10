@@ -1,11 +1,13 @@
 import type { Lead } from '../lib/types';
 import { miles } from '../lib/format';
-import { scoreLead } from '../lib/scoring';
+import { scoreLead, websiteLabel } from '../lib/scoring';
 import { navigate } from '../lib/router';
 import { OfferChip, ScoreValue } from './ui';
 
 export function LeadCard({ lead, showPhone = false }: { lead: Lead; showPhone?: boolean }) {
   const result = scoreLead(lead);
+  const rating = typeof lead.google.rating === 'number' ? `${lead.google.rating.toFixed(1)}★` : 'no rating';
+  const reviews = typeof lead.google.reviews === 'number' ? `${lead.google.reviews} rev` : 'no review count';
   return (
     <button className="lead-card" onClick={() => navigate(`/leads/${lead.id}`)} aria-label={`Open ${lead.business}`}>
       <span>
@@ -15,10 +17,8 @@ export function LeadCard({ lead, showPhone = false }: { lead: Lead; showPhone?: 
         </span>
         <span className="lead-facts">
           <OfferChip offer={result.bestOffer} />
-          <span className={`chip ${lead.website.status === 'ok' ? '' : 'warn'}`}>
-            {lead.website.status === 'ok' ? 'site ok' : lead.website.status === 'none' ? 'no site' : lead.website.status.replace('_', ' ')}
-          </span>
-          <span className="chip">{lead.google.rating.toFixed(1)}★ · {lead.google.reviews} rev</span>
+          <span className={`chip ${lead.website.status === 'ok' ? '' : 'warn'}`}>{websiteLabel(lead)}</span>
+          <span className="chip">{rating} · {reviews}</span>
           <span className="presence">
             <span className={lead.email ? 'on' : 'off'}>email</span>
             <span className={lead.phone ? 'on' : 'off'}>phone</span>
@@ -37,7 +37,9 @@ function signalLine(lead: Lead, showPhone: boolean) {
   const parts: string[] = [];
   if (showPhone && lead.phone) parts.push(lead.phone);
   if (lead.status === 'contacted') parts.push('contacted');
-  if (lead.status === 'opted_out') parts.push('do not contact');
+  if (lead.status === 'replied') parts.push('replied');
+  if (lead.status === 'bounced') parts.push('bounced');
+  if (lead.status === 'opted_out' || lead.doNotContact) parts.push('do not contact');
   if (!parts.length) return null;
   return <span className="lead-meta" style={{ textAlign: 'right' }}>{parts.join(' · ')}</span>;
 }
