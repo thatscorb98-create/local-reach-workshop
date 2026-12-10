@@ -1,8 +1,12 @@
 import { rulesConfig } from './rules';
 import { scoreLead } from './scoring';
+import { callScript } from './batches';
 import type { Lead, ScoredLead, SheetEvent, SheetSlot, SheetState } from './types';
 
 const sheetRules = rulesConfig.callSheet;
+// A call has no deliverability risk, so the sheet fills from 50 up. The 65 bar
+// stays for email, where a poor address costs the domain.
+const callFloor = Math.min(50, sheetRules.warmMin);
 
 function callReady(lead: Lead): boolean {
   if (!lead.phone || !lead.phone.trim()) return false;
@@ -39,7 +43,7 @@ export function buildSheet(leads: Lead[], date: string, previous?: SheetState, n
   const at = now.toISOString();
   const ready = scoredLeads(leads).filter((s) => callReady(s.lead)).sort(byScoreDesc);
   const hot = ready.filter((s) => s.result.score >= sheetRules.hotMin);
-  const warm = ready.filter((s) => s.result.score >= sheetRules.warmMin && s.result.score < sheetRules.hotMin);
+  const warm = ready.filter((s) => s.result.score >= callFloor && s.result.score < sheetRules.hotMin);
 
   const kept = previous && previous.date === date ? previous : undefined;
   const slots: SheetSlot[] = kept ? kept.slots.filter((slot) => leads.some((l) => l.id === slot.leadId)).slice(0, sheetRules.size) : [];
@@ -123,15 +127,82 @@ export function sheetQueue(leads: Lead[], sheet: SheetState | undefined): Scored
   const on = new Set(sheet?.slots.map((s) => s.leadId) ?? []);
   return scoredLeads(leads)
     .filter((s) => callReady(s.lead) && !on.has(s.lead.id))
-    .filter((s) => s.result.score >= sheetRules.warmMin)
+    .filter((s) => s.result.score >= callFloor)
     .sort(byScoreDesc);
 }
 
 export function sheetShortMessage(sheet: SheetState | undefined): string | null {
   if (!sheet?.short) return null;
-  return `The sheet is short: only ${sheet.slots.length} leads have a phone and a score of ${sheetRules.warmMin} or more. The rest of today's calls do not exist yet.`;
+  return `The sheet is short: only ${sheet.slots.length} leads have a phone and a score of ${callFloor} or more. The rest of today's calls do not exist yet.`;
 }
 
 export function hotCount(sheet: SheetState | undefined): number {
   return sheet?.slots.filter((s) => s.kind === 'hot').length ?? 0;
+}
+
+// ---- The owner's call list -------------------------------------------------
+// One short line per call, built to read on a phone and to paste into a message.
+// No emoji, no em dashes, no markdown.
+
+function clip(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 20 ? cut.slice(0, space) : cut).replace(/[.,;:]$/, '')}…`;
+}
+
+// The strongest scoring signal is the one reason to call.
+function reasonFor(lead: Lead): string {
+  const signal = [...scoreLead(lead).signals].sort((a, b) => b.points - a.points)[0];
+  return signal ? clip(signal.why, 62) : 'No single reason on record.';
+}
+
+function firstSentence(lead: Lead): string {
+  const script = callScript(lead).split('\n')[0] ?? '';
+  return clip(script.split(/(?<=[.!?])\s/)[0] ?? script, 70);
+}
+
+interface CallLine {
+  n: number;
+  name: string;
+  phone: string;
+  area: string;
+  reason: string;
+  first: string;
+}
+
+function callLines(sheet: SheetState | undefined, leads: Lead[]): CallLine[] {
+  return sheetLeads(sheet, leads)
+    .filter(({ lead }) => Boolean(lead.phone?.trim()))
+    .slice(0, sheetRules.size)
+    .map(({ lead }, index) => ({
+      n: index + 1,
+      name: lead.business,
+      phone: String(lead.phone).trim(),
+      area: clip(lead.neighborhood || lead.category, 28),
+      reason: reasonFor(lead),
+      first: firstSentence(lead),
+    }));
+}
+
+// Plain text: one line per call, at most 20 lines, no title line.
+export function callSheetText(sheet: SheetState | undefined, leads: Lead[], date?: string): string {
+  void date;
+  return callLines(sheet, leads)
+    .map((l) => `${l.n}. ${l.name} - ${l.phone} - ${l.area} - ${l.reason} - "${l.first}"`)
+    .join('\n');
+}
+
+function csvCell(value: string | number): string {
+  const text = String(value);
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+// CSV for a spreadsheet, one row per call.
+export function callSheetCsv(sheet: SheetState | undefined, leads: Lead[], date?: string): string {
+  void date;
+  const header = 'n,name,phone,area,reason,first_line';
+  const rows = callLines(sheet, leads).map((l) => [l.n, l.name, l.phone, l.area, l.reason, l.first].map(csvCell).join(','));
+  return [header, ...rows].join('\n');
 }
