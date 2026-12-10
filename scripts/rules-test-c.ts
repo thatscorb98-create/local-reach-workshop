@@ -15,7 +15,7 @@ import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
 import { leadEconomics } from '../src/lib/economics';
 import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
 import { learn, summarizeBuckets } from '../src/lib/experiments';
-import type { Enrichment, Lead } from '../../src/lib/types';
+import type { Lead, Enrichment } from '../../src/lib/types';
 import { day, lead, now, pass } from './lib/testKit';
 
 // 20. Search providers: links and titles parse from a DuckDuckGo page, its lite
@@ -108,14 +108,18 @@ const planAll = planFor(emailReady);
 const queueAll = emailQueue(emailReady, [], '2026-12-10', now);
 assert.ok(planAll.counts.call <= rulesConfig.callSheet.size);
 assert.ok(queueAll.length >= 3);
-assert.equal(planAll.counts.email, queueAll.length);
+// The daily cap is 5, so the plan can name more email rows than one day sends.
+assert.equal(queueAll.length, Math.min(planAll.counts.email, emailConfig.daily.emailCap));
 // The call channel itself stops at the fixed sheet size.
 const callers = Array.from({ length: 25 }, (_, i) => lead({ id: `call-${i}`, business: `Call Lead ${i}`, phone: `(216) 555-${String(3000 + i)}`, email: undefined, emailStatus: undefined }));
 assert.equal(dailyPlan(callers).counts.call, rulesConfig.callSheet.size);
 assert.equal(dailyPlan(callers).rows.length, rulesConfig.callSheet.size);
 assert.deepEqual(
   queueAll.map((q) => q.lead.id),
-  planAll.rows.filter((r) => r.option.channel === 'email').map((r) => r.lead.id),
+  planAll.rows
+    .filter((r) => r.option.channel === 'email')
+    .map((r) => r.lead.id)
+    .slice(0, emailConfig.daily.emailCap),
 );
 assert.equal(planAll.label, planLabel(planAll.counts));
 // A follow-up that is due is an email row in the plan, not a lost call slot.
@@ -169,7 +173,7 @@ assert.equal(scoreLead(staleLead).bestOffer.currency, 'USD');
 const staleDraft = buildDraft(staleLead, scoreLead(staleLead).bestOffer, emailConfig)!;
 assert.equal(/€|£|A\$/.test(staleDraft.body), false);
 const usdDraft = buildDraft(lead(), scoreLead(lead()).bestOffer, emailConfig)!;
-const euroDraft = { ...usdDraft, body: usdDraft.body.replaceAll('$349', '€329') };
+const euroDraft = { ...usdDraft, body: usdDraft.body.replaceAll(usdDraft.offer.priceLabel, '€329') };
 const euroCheck = checkEmail(euroDraft, lead(), scoreLead(lead()).bestOffer, emailConfig);
 assert.equal(euroCheck.ok, false);
 assert.ok(euroCheck.failures.some((f) => f.includes('other than USD')));
