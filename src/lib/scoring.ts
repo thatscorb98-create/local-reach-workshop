@@ -1,0 +1,231 @@
+import scoringJson from '../../config/scoring.json';
+import offersJson from '../../config/offers.json';
+import emailJson from '../../config/email.json';
+import type { EmailConfig, Lead, OfferDecision, OfferDef, OfferId, OffersConfig, ScoringConfig, SignalResult, ScoreResult, Weights } from './types';
+
+export const scoringConfig = scoringJson as unknown as ScoringConfig;
+export const offersConfig = offersJson as unknown as OffersConfig;
+export const emailConfig = emailJson as unknown as EmailConfig;
+
+export function offerDef(id: OfferId): OfferDef {
+  const found = offersConfig.offers.find((o) => o.id === id);
+  if (!found) throw new Error(`Unknown offer: ${id}`);
+  return found;
+}
+
+export function genericInbox(email?: string): boolean {
+  if (!email) return false;
+  const local = email.split('@')[0]?.toLowerCase() ?? '';
+  return scoringConfig.thresholds.genericInboxPrefixes.some((p) => local === p || local.startsWith(`${p}.`) || local.startsWith(`${p}-`) || local.startsWith(`${p}_`));
+}
+
+export function websiteLabel(lead: Lead): string {
+  switch (lead.website.status) {
+    case 'none':
+      return 'No website found';
+    case 'broken':
+      return 'Website link is broken';
+    case 'outdated':
+      return 'Website looks outdated';
+    case 'not_mobile':
+      return 'Website does not work on a phone';
+    default:
+      return 'Website looks current';
+  }
+}
+
+function hasEmail(lead: Lead): boolean {
+  return Boolean(lead.email && lead.email.trim());
+}
+
+function hasPhone(lead: Lead): boolean {
+  return Boolean(lead.phone && lead.phone.trim());
+}
+
+export function websiteGapValue(lead: Lead): number {
+  switch (lead.website.status) {
+    case 'none':
+    case 'broken':
+      return 1;
+    case 'outdated':
+      return 0.7;
+    case 'not_mobile':
+      return 0.55;
+    default:
+      return 0;
+  }
+}
+
+export function googlePresenceValue(lead: Lead): number {
+  const t = scoringConfig.thresholds;
+  const median = Math.max(lead.google.categoryMedianReviews, 1);
+  const scarcity = Math.min(Math.max(1 - lead.google.reviews / median, 0), 1);
+  const lowRating = Math.min(Math.max((t.lowRating - lead.google.rating) / 1, 0), 1);
+  const unverified = lead.google.verified ? 0 : 1;
+  const fewPhotos = Math.min(Math.max(1 - lead.google.photos / t.fewPhotos, 0), 1);
+  return (scarcity + lowRating + unverified + fewPhotos) / 4;
+}
+
+export function unansweredValue(lead: Lead): number {
+  if (lead.google.reviews <= 0) return 0;
+  return Math.min(Math.max(lead.google.unansweredReviews / lead.google.reviews, 0), 1);
+}
+
+export function socialValue(lead: Lead): number {
+  if (!lead.social.platforms.length) return 1;
+  if (lead.social.lastPostDays === null) return 1;
+  const days = lead.social.lastPostDays;
+  const [d30, d60, d90] = scoringConfig.thresholds.dormantDays;
+  if (days > d90) return 0.9;
+  if (days > d60) return 0.65;
+  if (days > d30) return 0.4;
+  return 0;
+}
+
+export function contactValue(lead: Lead): number {
+  let lost = 0;
+  if (!hasEmail(lead)) lost += 0.3;
+  if (!hasPhone(lead)) lost += 0.3;
+  if (!lead.hoursListed) lost += 0.2;
+  if (hasEmail(lead) && genericInbox(lead.email)) lost += 0.2;
+  return Math.max(1 - lost, 0);
+}
+
+export function distanceValue(lead: Lead): number {
+  return Math.min(Math.max(1 - lead.distanceMiles / scoringConfig.maxMiles, 0), 1);
+}
+
+export function offerFitValue(lead: Lead, offer: OfferDecision): number {
+  const base = offer.id === 'website' ? 0.9 : offer.id === 'reviews' ? 0.85 : offer.id === 'social' ? 0.8 : 0.75;
+  return Math.min(base + (hasEmail(lead) ? 0.15 : 0) + (hasPhone(lead) ? 0.05 : 0), 1);
+}
+
+export function decideOffer(lead: Lead): OfferDecision {
+  const t = scoringConfig.thresholds;
+  let id: OfferId = offersConfig.fallback.offer;
+  let reason = offersConfig.fallback.reason;
+
+  if (lead.website.status === 'none' || lead.website.status === 'broken') {
+    id = 'website';
+    reason = offersConfig.rules.find((r) => r.offer === 'website')!.reason;
+  } else if (lead.google.unansweredReviews >= t.manyUnanswered) {
+    id = 'reviews';
+    reason = offersConfig.rules.find((r) => r.offer === 'reviews')!.reason;
+  } else if (!lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2]) {
+    id = 'social';
+    reason = offersConfig.rules.find((r) => r.offer === 'social')!.reason;
+  } else if (!lead.branding.logo || lead.branding.photos < t.fewPhotos) {
+    id = 'design';
+    reason = offersConfig.rules.find((r) => r.offer === 'design')!.reason;
+  }
+
+  const def = offerDef(id);
+  return { id, label: def.label, price: def.price, priceLabel: def.priceLabel, priceNote: def.priceNote, reason };
+}
+
+export function offerEvidence(lead: Lead, id: OfferId): boolean {
+  const t = scoringConfig.thresholds;
+  if (id === 'website') return lead.website.status === 'none' || lead.website.status === 'broken';
+  if (id === 'reviews') return lead.google.unansweredReviews >= t.manyUnanswered;
+  if (id === 'social') return !lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2];
+  return !lead.branding.logo || lead.branding.photos < t.fewPhotos;
+}
+
+function whyWebsite(lead: Lead): string {
+  switch (lead.website.status) {
+    case 'none':
+      return 'No website on the Google listing.';
+    case 'broken':
+      return 'The site link does not load.';
+    case 'outdated':
+      return 'The site looks old next to other local sites.';
+    case 'not_mobile':
+      return 'The site does not resize for a phone.';
+    default:
+      return 'Website looks current.';
+  }
+}
+
+function whyGoogle(lead: Lead): string {
+  const parts: string[] = [];
+  parts.push(`${lead.google.rating.toFixed(1)} stars from ${lead.google.reviews} reviews`);
+  parts.push(`${lead.google.photos} photos`);
+  if (!lead.google.verified) parts.push('listing not verified');
+  const median = lead.google.categoryMedianReviews;
+  if (lead.google.reviews < median) parts.push(`median for ${lead.category} is ${median}`);
+  return `${parts.join(', ')}.`;
+}
+
+function whyUnanswered(lead: Lead): string {
+  if (lead.google.reviews === 0) return 'No reviews at all, so nothing answered.';
+  return `${lead.google.unansweredReviews} of ${lead.google.reviews} ${lead.google.reviews === 1 ? 'review has' : 'reviews have'} no owner reply.`;
+}
+
+function whySocial(lead: Lead): string {
+  if (!lead.social.platforms.length) return 'No social profiles found.';
+  if (lead.social.lastPostDays === null) return 'Profiles exist but no post date is visible.';
+  const p = lead.social.platforms[0] ?? 'social';
+  return `Last ${p} post was ${lead.social.lastPostDays} days ago.`;
+}
+
+function whyContact(lead: Lead): string {
+  const missing: string[] = [];
+  if (!hasEmail(lead)) missing.push('no email');
+  if (!hasPhone(lead)) missing.push('no phone');
+  if (!lead.hoursListed) missing.push('no hours');
+  if (hasEmail(lead) && genericInbox(lead.email)) missing.push('generic inbox');
+  if (!missing.length) return 'Email, phone and hours are all on file.';
+  return `Missing: ${missing.join(', ')}.`;
+}
+
+function whyDistance(lead: Lead): string {
+  return `${lead.distanceMiles.toFixed(1)} miles from ${scoringConfig.base.label}.`;
+}
+
+function whyOfferFit(lead: Lead, offer: OfferDecision): string {
+  const reach = hasEmail(lead) ? 'email on file' : 'no email';
+  return `${offer.label} at ${offer.priceLabel} is the first rule that matches (${reach}).`;
+}
+
+export function scoreLead(lead: Lead, weights: Weights = scoringConfig.weights): ScoreResult {
+  const offer = decideOffer(lead);
+  const values: { id: keyof Weights; value: number; why: string }[] = [
+    { id: 'website', value: websiteGapValue(lead), why: whyWebsite(lead) },
+    { id: 'google', value: googlePresenceValue(lead), why: whyGoogle(lead) },
+    { id: 'unanswered', value: unansweredValue(lead), why: whyUnanswered(lead) },
+    { id: 'social', value: socialValue(lead), why: whySocial(lead) },
+    { id: 'contact', value: contactValue(lead), why: whyContact(lead) },
+    { id: 'offerFit', value: offerFitValue(lead, offer), why: whyOfferFit(lead, offer) },
+    { id: 'distance', value: distanceValue(lead), why: whyDistance(lead) },
+  ];
+
+  const totalWeight = Object.values(weights).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  const signals: SignalResult[] = values.map((v) => {
+    const weight = Number.isFinite(weights[v.id]) ? weights[v.id] : 0;
+    return {
+      id: v.id,
+      label: scoringConfig.signals[v.id].label,
+      value: v.value,
+      weight,
+      points: totalWeight > 0 ? (weight * v.value * 100) / totalWeight : 0,
+      why: v.why,
+    };
+  });
+
+  const raw = signals.reduce((sum, s) => sum + s.points, 0);
+  const score = Math.max(0, Math.min(100, Math.round(raw)));
+  const band = scoringConfig.bands.find((b) => score >= b.min && score <= b.max) ?? scoringConfig.bands[scoringConfig.bands.length - 1];
+  return { score, band, signals, bestOffer: offer };
+}
+
+export function scoreAll(leads: Lead[], weights: Weights = scoringConfig.weights) {
+  return leads.map((lead) => ({ lead, result: scoreLead(lead, weights) }));
+}
+
+export function bandOf(score: number) {
+  return scoringConfig.bands.find((b) => score >= b.min && score <= b.max) ?? scoringConfig.bands[scoringConfig.bands.length - 1];
+}
+
+export const signalsInOrder = (Object.keys(scoringConfig.weights) as (keyof Weights)[]).filter(
+  (k) => k in scoringConfig.signals,
+);
