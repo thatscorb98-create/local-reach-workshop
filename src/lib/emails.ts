@@ -128,9 +128,11 @@ export function buildDraft(
   if (!pick || !vcfg) return templateDraft(lead, offer, cfg, variantIndex, manyUnanswered, obs);
 
   const chosen = pick.offerId === offer.id ? offer : chosenOffer(pick.offerId);
+  // The body must say the observation the rotation picked, not the strongest one.
+  const picked = pick.observation;
   const parts: CopyParts = {
-    observation: obs.text,
-    noEmail: obs.id === 'no-email' ? '' : noEmailHook(lead),
+    observation: picked.text,
+    noEmail: picked.id === 'no-email' ? '' : noEmailHook(lead),
     monthly: monthlySentence(chosen, lead),
     demo: demoSentence(lead),
   };
@@ -144,8 +146,8 @@ export function buildDraft(
   const offerLine = fill(vcfg.offers[chosen.id], lead, parts, cfg, chosen);
   const ask = fill(pick.askText, lead, parts, cfg, chosen);
   const subject = fill(subjectText, lead, parts, cfg, chosen).replaceAll('\n', ' ').trim();
-  const body = [opening, '', obs.text, '', offerLine, '', ask, '', signature(cfg), '', cfg.optOut].join('\n');
-  const allFacts = factsFor(lead, chosen, cfg, obs.text, parts);
+  const body = [opening, '', picked.text, '', offerLine, '', ask, '', signature(cfg), '', cfg.optOut].join('\n');
+  const allFacts = factsFor(lead, chosen, cfg, picked.text, parts);
   const template = { id: `${pick.variety.group}-a`, subject: subjectText, body, facts: ['business', 'observation', 'offer', 'price'] };
   const facts = allFacts.filter((f) =>
     ['Observation used', 'No-email line', 'Demo link', 'Opt-out line', 'Sender'].includes(f.label) ||
@@ -157,7 +159,7 @@ export function buildDraft(
     subject,
     body,
     offer: chosen,
-    observation: obs.text,
+    observation: picked.text,
     facts,
     variant: openingIndex + offerIndex * 10 + obsIndex * 100,
     templateId: template.id,
