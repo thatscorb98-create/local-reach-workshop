@@ -7,11 +7,15 @@ export function leadToRow(lead) {
     business: lead.business,
     category: lead.category ?? '',
     neighborhood: lead.neighborhood ?? '',
+    country: lead.country ?? null,
+    country_code: lead.countryCode ?? null,
+    currency: lead.currency ?? null,
     address: lead.address ?? null,
     distance_miles: numOrNull(lead.distanceMiles),
     phone: lead.phone ?? null,
     email: lead.email ?? null,
     hours_listed: typeof lead.hoursListed === 'boolean' ? lead.hoursListed : null,
+    opened_at: lead.openedAt ?? null,
     website_status: lead.website?.status ?? 'unknown',
     website_url: lead.website?.url ?? null,
     google_reviews: numOrNull(lead.google?.reviews),
@@ -26,6 +30,9 @@ export function leadToRow(lead) {
     logo: typeof lead.branding?.logo === 'boolean' ? lead.branding.logo : null,
     branding_photos: numOrNull(lead.branding?.photos),
     sources: lead.sources ?? [],
+    pages: lead.pages ?? [],
+    enrichment: lead.enrichment ?? null,
+    no_email_found: Boolean(lead.enrichment?.noEmailFound),
     fetched_at: lead.fetchedAt ?? new Date().toISOString(),
     source: lead.source ?? 'search',
     status: lead.status ?? 'new',
@@ -49,24 +56,33 @@ const setIf = (target, key, value) => {
   if (value !== undefined && value !== null) target[key] = value;
 };
 
-export function rowToLead(row) {
-  let sources = [];
+const jsonArray = (value) => {
   try {
-    const parsed = typeof row.sources === 'string' ? JSON.parse(row.sources) : row.sources;
-    if (Array.isArray(parsed)) sources = parsed.filter((s) => s && typeof s.url === 'string');
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    sources = [];
+    return [];
   }
+};
+
+export function rowToLead(row) {
+  const sources = jsonArray(row.sources).filter((s) => s && typeof s.url === 'string');
+  const pages = jsonArray(row.pages).filter((p) => p && typeof p.url === 'string');
+  const enrichment = row.enrichment && typeof row.enrichment === 'object' ? row.enrichment : undefined;
   const lead = {
     id: row.id,
     business: row.business,
     category: row.category || 'local business',
-    neighborhood: row.neighborhood || 'Cleveland',
+    neighborhood: row.neighborhood || '',
+    country: row.country || undefined,
+    countryCode: row.country_code || undefined,
+    currency: row.currency || undefined,
     website: { status: row.website_status || 'unknown', ...(row.website_url ? { url: row.website_url } : {}) },
     google: {},
     social: { platforms: row.social_platforms ?? [], lastPostDays: row.social_last_post_days ?? null, known: Boolean(row.social_known) },
     branding: {},
     sources,
+    pages,
     fetchedAt: row.fetched_at ?? new Date().toISOString(),
     source: row.source || 'search',
     status: row.status || 'new',
@@ -74,9 +90,11 @@ export function rowToLead(row) {
     notes: [],
     builds: [],
   };
+  if (enrichment) lead.enrichment = enrichment;
   setIf(lead, 'address', row.address);
   setIf(lead, 'phone', row.phone);
   setIf(lead, 'email', row.email);
+  setIf(lead, 'openedAt', row.opened_at);
   setIf(lead, 'contactedAt', row.contacted_at);
   setIf(lead, 'lastSentAt', row.last_sent_at);
   setIf(lead, 'repliedAt', row.replied_at);

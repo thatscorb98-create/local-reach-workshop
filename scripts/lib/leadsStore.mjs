@@ -110,6 +110,14 @@ export async function logEmail(record) {
     ok: Boolean(record.ok),
     status: record.status ?? (record.ok ? 'sent' : 'held'),
     error: record.error ?? '',
+    tokens: record.tokens ?? 0,
+    costUsd: record.costUsd ?? 0,
+    variant: record.variant ?? 0,
+    offerId: record.offerId ?? '',
+    subjectStyle: record.subjectStyle ?? '',
+    openingStyle: record.openingStyle ?? '',
+    category: record.category ?? '',
+    country: record.country ?? '',
   };
   await mkdir(logDir, { recursive: true });
   await appendFile(logFile, `${JSON.stringify(line)}\n`, 'utf8');
@@ -129,6 +137,14 @@ export async function logEmail(record) {
           provider_id: line.providerId || null,
           error: line.error || null,
           sent_at: line.ok ? at : null,
+          tokens: line.tokens,
+          cost_cents: Math.round(line.costUsd * 100),
+          offer_id: line.offerId || null,
+          variant: line.variant,
+          subject_style: line.subjectStyle || null,
+          opening_style: line.openingStyle || null,
+          category: line.category || null,
+          country: line.country || null,
         },
       ]),
     }).catch((err) => {
