@@ -1,241 +1,227 @@
 # Local Reach Workshop — daily lead desk
 
-A static lead desk for Corbin Sullivan at Local Reach Workshop, Cleveland.
-It scores local businesses, writes one personal email per lead, runs 20 call
-scripts a day, and builds branded client previews.
+A lead desk for Corbin Sullivan at Local Reach Workshop, Cleveland. It finds
+real local businesses with Tavily, scores them, writes one personal email per
+lead, sends the day's batch through AgentMail, follows up once, runs 20 call
+scripts a day and builds branded client previews.
 
-No sign-in. No database. No paid service needed to run. Everything you type and
-import stays in the browser you use.
+There is **no sample data**. If nothing is loaded the pages say "No leads loaded
+yet" and show how to load real leads. The app never falls back to invented rows.
 
-## The pages
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm install` | install dependencies |
+| `npm run dev` | site at http://localhost:3001 |
+| `npm run build` | `tsc --noEmit && vite build` into `dist/` |
+| `npm run find:leads` | Tavily search → `public/data/leads.json` (or Supabase) |
+| `npm run send:batch` | today's batch: top 50, strict check, delay, send log, one follow-up |
+| `npm run send:batch -- --dry-run` | print the batch, send nothing |
+| `npm run sync:inbox` | record replies, bounces and opt-outs from AgentMail |
+| `npm run mark -- --lead "Name" --do-not-contact` | hold one lead out by hand |
+| `npm run send` | build, then serve locally with the send API |
+
+## Environment
+
+Copy `.env.example` to `.env`. Never commit `.env`.
+
+| Variable | Used by | Purpose |
+| --- | --- | --- |
+| `TAVILY_API_KEY` | `find:leads` | web search |
+| `AGENTMAIL_API_KEY` | sender | AgentMail API key |
+| `AGENTMAIL_INBOX_ID` | sender | inbox address AgentMail sends from |
+| `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME` / `MAIL_REPLY_TO` | sender | visible from and reply-to |
+| `RESEND_API_KEY` | sender | fallback when AgentMail is not set |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | sender | second fallback |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | scripts | server-side reads and writes |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | browser build | read-only leads (`VITE_` prefix also works) |
+| `BATCH_LIMIT` / `BATCH_DELAY_SECONDS` | `send:batch` | optional overrides |
+
+No key is needed to build or open the site. Sending and finding need their own
+keys. Supabase is optional; without it the scripts use `public/data/leads.json`
+and `data/send-log.jsonl`.
+
+## 1. Find real leads
+
+```bash
+npm run find:leads
+# node scripts/find-leads.mjs --dry-run   list the plan, no network
+# node scripts/find-leads.mjs --limit 5   run five searches
+```
+
+The finder runs rotations of Cleveland searches for the categories that fit
+the offers: restaurants, cafes, barbers, salons, gyms, auto repair, plumbers,
+dentists, cleaning, landscaping, tattoo, pet care, bakeries and contractors.
+The queries target weak web presence, new openings and thin review counts. The
+list lives in `config/leads.json`; the daily rotation covers every category over
+a few runs.
+
+Rules:
+
+- Only facts from the Tavily result: business name (from the result title),
+  category, area, website if shown, phone, email, rating, review count,
+  unanswered count and the source URL and title.
+- Numbers are read only from the sentence that mentions the business name.
+- A field that is not in the result stays empty. No phone, email, rating or
+  review count is ever invented.
+- Every lead stores `sources` and `fetchedAt`; the detail view shows them under
+  "Where this came from".
+- Dedupe is by business name plus area. Re-running merges facts, adds new
+  sources, and never touches send state.
+- Output: `public/data/leads.json`, or the `leads` table when
+  `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set.
+- Unrelated directory links (Yelp, Facebook, news) are not treated as the
+  business's own site; that stays "unknown" instead of a guess.
+
+The site loads Supabase when `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or the
+`VITE_`-prefixed names) were set at build time. Otherwise it reads
+`data/leads.json` next to the build. The service role key never reaches the
+browser: only the two read-only names are exposed.
+
+## 2. Send: AgentMail default
+
+The sender interface tries **AgentMail** first (key and inbox present), then
+**Resend**, then **SMTP**. All three send the same checked drafts.
+
+```bash
+npm run send:batch
+```
+
+For each run it takes the top 50 uncontacted graded leads that have a usable
+email, builds the draft from that lead's facts, runs the full strict check, and
+sends one at a time with a delay (30 seconds by default). Results go to
+`data/send-log.jsonl`, and to the Supabase `emails` table when configured. A
+send only marks the lead contacted when the provider returned success.
+
+Follow-ups:
+
+- If a first email went out 4 days ago and there is no reply, one short
+  follow-up is due. It goes out on the next run.
+- After the follow-up, the lead is never emailed again: two emails per business,
+  maximum.
+- Replied, bounced, opted-out and do-not-contact leads never enter a batch. The
+  scheduler and the browser use the same eligibility function.
+- `npm run sync:inbox` reads the AgentMail inbox, matches senders against lead
+  emails, and records replies, bounces and stop requests.
+- By hand: `npm run mark -- --lead "Joe's Deli" --replied` (or `--bounced`,
+  `--do-not-contact`, `--new`).
+
+The browser can also send: `npm run send` builds and serves the site with
+`/api/send`. That path has its own guard and the same daily cap. The public
+static site has no sender, so its Send button stays disabled.
+
+### Scheduled daily sender
+
+Run from cron or any scheduler on a host that has the repo and `.env`:
+
+```cron
+55 8 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run sync:inbox >> data/cron.log 2>&1
+0  9 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run find:leads >> data/cron.log 2>&1
+15 9 * * 1-5 cd /srv/local-reach-workshop && /usr/bin/npm run send:batch >> data/cron.log 2>&1
+```
+
+The batch is safe to run more than once a day: a lead that was just emailed is
+not eligible again until the follow-up date, and never after two emails.
+
+## 3. Supabase (24/7 data)
+
+1. Run `supabase/schema.sql` in the Supabase SQL editor.
+2. Add to `.env`:
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the scripts.
+   - `SUPABASE_ANON_KEY` for the browser build (`VITE_SUPABASE_ANON_KEY` also works).
+3. Build and deploy. The site reads the `leads` table with the anon key.
+
+Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`,
+`events`. RLS is on everywhere; the anon key has SELECT only. Writes use the
+service role key, which stays on the server. No key is committed to this repo.
+
+The site reads its own copy of notes, builds and weights from browser storage;
+lead facts and send state come from Supabase when it is configured.
+
+## 4. The pages
 
 | Page | What it does |
 | --- | --- |
-| **Today** | The day's 50 leads, 50 emails, 20 calls, sent counts, and one line that says what to do next. |
-| **Leads** | Card list with search, filters (offer, need, score band, email, phone, neighbourhood, distance) and sorts (score, reviews, distance). Open a card for the full score breakdown, the offer rule and contact details. |
-| **Emails** | One email per lead, 50 a day max, copy one or all, CSV export, a held list with reasons, regenerate per email, and the send controls. |
-| **Calls** | Today's 20 leads, each with its own script, phone link, copy script, done tick, note and progress. |
-| **Scoring** | Every weight in one place, three presets, a live ranking preview, export as JSON. |
-| **How it works** | The score, offers, email checks and data rules, read from the same config files. |
+| **Today** | The day's leads, email and call counts, and one line that says what to do next. Honest empty state. |
+| **Leads** | Search, filters, sorts, CSV import, full score breakdown, outreach state, source links. |
+| **Emails** | Today's drafts and due follow-ups, held list with reasons, copy, CSV export, send controls. |
+| **Calls** | Today's 20 leads with phones, each with a script built from its own facts. |
+| **Scoring** | Every weight, presets, live ranking preview, export JSON. |
+| **How it works** | The score, offer rules, email check and data rules, read from config. |
 
-Each built deliverable has its own page at `#/preview/<leadId>/<buildId>` with a
-copy link, a print / PDF button, a save-HTML button and a ready client message.
-It is also recorded on the lead, with the date.
+Previews: `#/preview/<leadId>/<buildId>` with copy link, print / PDF, save HTML
+and a ready client message. Also recorded on the lead.
 
-## Run it
+## 5. The strict check
 
-```bash
-npm install
-npm run dev        # http://localhost:3001
-```
+Every draft must pass all of this before it can send, in the browser and in the
+scheduler:
 
-Build the static site:
+1. Business name in the first two lines.
+2. One observation from that lead's own data, which still matches.
+3. The offer equals the rule's pick; the price equals that offer's price.
+4. Exact sender name, business and email.
+5. Exact opt-out line.
+6. Subject under 70 characters, not all caps, at most one exclamation mark.
+7. No banned hype words (see `config/email.json`).
+8. Body under 150 words.
+9. Exactly one question.
 
-```bash
-npm run build      # dist/
-npm run preview
-```
+A failed draft is held with its reasons. There is no override.
 
-The build is plain static files. It works on a static host such as
-freebuff.site, Cloudflare Pages or Netlify. Hash routes need no server rewrite.
+## 6. Cold-mail rules
 
-## Sending email: what actually works where
+- One email per business, two at most, second only after four days with no reply.
+- Say something true taken from the listing or search result.
+- Name one price. No hype, no deadlines, no "guaranteed".
+- One ask: a short call.
+- Keep the opt-out line exact. A stop request means do not contact, forever.
+- US commercial email asks for a physical postal address in the message. Add
+  yours to the signature in `config/email.json` before real sending.
 
-The deployed site is static. It has no server process, so a browser call from
-the deployed URL would expose the API key, and there is nothing on the host to
-hide it. So sending is done by a small local sender, `scripts/serve.mjs`. It
-serves the same build and adds two routes:
+## 7. CSV import
 
-- `GET /api/sender-status` — which provider is ready, the from address, the cap.
-- `POST /api/send` — one email, with an independent check, a daily cap, a
-  duplicate guard and a 5-second minimum gap.
+On **Leads**, choose **Import CSV**. Only the business name is required. Map
+columns once; the app guesses from the header names. Rows merge by business name
+or phone. Imported leads are marked `csv`, have no source URL, and empty fields
+score as missing, not good. The file is read in the browser.
 
-The app talks to those routes. On the public static site the routes do not
-exist, so the Send button is disabled and the page says what is missing.
+## 8. Weights and offers
 
-### Set up Resend (default)
+- `config/scoring.json`: weights, presets, signal scales, bands, thresholds.
+- `config/offers.json`: offers, prices, rule order. First match wins.
+- `config/email.json`: sender, opt-out, caps, follow-up wait, banned words,
+  templates.
+- `config/leads.json`: finder area, categories, queries, directory hosts.
 
-1. Make a free Resend account: <https://resend.com>.
-2. Add a domain you own and verify it, or start in test mode.
-   **Test mode only sends from `onboarding@resend.dev` to your own account
-   address.** To email real businesses, verify a domain, then set
-   `MAIL_FROM_EMAIL` to an address on that domain.
-3. Copy `.env.example` to `.env` and fill it:
-
-   ```bash
-   RESEND_API_KEY=re_...
-   MAIL_FROM_EMAIL=corbin@yourdomain.com
-   MAIL_FROM_NAME=Corbin Sullivan
-   MAIL_REPLY_TO=thatscorb98@gmail.com
-   ```
-
-4. Run the sender, which builds first:
-
-   ```bash
-   npm run send
-   ```
-
-5. Open <http://127.0.0.1:4173>, go to **Emails**, press **Send today's N**.
-
-The sender shows `resend` and the from address when the key is loaded. With no
-key, the app shows the command and the missing variable names, and the button
-stays disabled. Keep the page open while the batch runs; it sends one at a time
-with a delay (30 seconds by default).
-
-### Or plain SMTP
-
-Leave `RESEND_API_KEY` empty and set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-`SMTP_PASS`, plus `MAIL_FROM_EMAIL`. The same `npm run send` uses SMTP through
-nodemailer.
-
-### Safety in the sender
-
-- Hard cap: 50 sends per day, counted by date in `data/send-log.jsonl`.
-- Never sends to an address that already got mail today.
-- Refuses any body without the exact opt-out line or sender signature, with
-  banned words, over 150 words, more than one question, a long or all-caps
-  subject, or too many exclamation marks.
-- The full per-lead check (business name, observation, offer rule, price,
-  excluded statuses) runs in the app before an email can enter the queue.
-- Nothing is sent by the build, the tests, or page load.
-
-## Emails and the strict check
-
-Each draft is generated from `config/email.json`: two templates per offer,
-filled with the lead's own facts. The email page shows the facts used.
-
-Before an email can send, every line must pass:
-
-1. The business name is in the first two lines.
-2. One observation comes from that lead's own data, and it still matches:
-   site status, unanswered review count, last social post, photos or rating.
-3. The offer equals the rule's pick, and the price is the price for that offer.
-4. The sender name, business and email are exact.
-5. The opt-out line is exact.
-6. Subject is not all caps, is under 70 characters, and the subject plus body
-   has at most one exclamation mark.
-7. No banned hype words: `free money`, `guaranteed`, `act now`, `limited time`,
-   `urgent`, `100%`, `cheapest`, `best in the world`.
-8. Body is under 150 words.
-9. Exactly one question (one clear ask).
-
-A failed email is held with its reasons. **Regenerate** changes the template
-variant for that lead only. Held emails cannot be sent. Missing email, already
-contacted, and opted-out leads never enter a batch.
-
-## Cold-mail rules, in plain words
-
-- Write to a business, not a person you have not met. One email per business.
-- Say something true about that business. The app takes it from the listing data.
-- Name one price. Do not hint at a different one.
-- No hype, no deadlines, no "guaranteed". The check blocks a short list; keep the
-  same tone in anything you write by hand.
-- One ask: a short call. Nothing else.
-- Keep the opt-out line exactly as it is. If they say stop, mark **Do not
-  contact**. The app then keeps them out of every batch.
-- Do not buy a list and blast it. This tool works on a small, local set.
-- US commercial email rules also ask for a physical postal address in the
-  message. The sender details here do not include one. Add your business address
-  to the signature in `config/email.json` before real sending.
-
-## Daily batch
-
-- Email batch: the top 50 leads with an email, by the current weights, minus
-  leads already emailed on an earlier day, contacted, or opted out.
-- Calls: the top 20 leads with a phone that no email has touched.
-- Sent counts are kept per date. After 50 sends the rest wait for tomorrow.
-- A lead emailed on any earlier day is never emailed again.
-
-## CSV upload
-
-On **Leads**, choose **Import CSV**. Any spreadsheet export with a header row
-works.
-
-- Only the business name is required.
-- Map each column once. The app guesses from the header names.
-- Rows merge by business name (or phone). Your notes, builds, pipeline status and
-  score history stay on the matched lead.
-- Imported leads are marked `csv`. Empty fields score as missing, not as good.
-- No key, no upload. The file is read in the browser and saved in local storage.
-
-## Change the weights
-
-Either edit `config/scoring.json` (the source for the score, presets and the How
-it works page), or use **Scoring** in the app.
-
-- The page saves your numbers in the browser and uses them everywhere.
-- Weights do not need to total 100; points are scaled to the total.
-- Presets: **Balanced**, **Websites first**, **Reviews first**.
-- **Export JSON** saves the current weights with the base and max distance.
-- **Reset** returns to Balanced.
-
-Offer rules and prices live in `config/offers.json`. The rules run in order:
-website, reviews, social, design. The first match wins.
-
-## Seed data: what is simulated
-
-`public/data/leads.seed.json` holds 60 fictional Cleveland-area businesses.
-
-- Real neighbourhoods and approximate distances from Ohio City.
-- Invented names, categories and addresses.
-- Phones in the `555-01xx` range. Emails at `example.com`.
-- Reviews, ratings, photos, unanswered counts, verification, social platforms and
-  last-post days are invented to exercise the scoring.
-- The UI marks them **Sample data**. Do not send to them. Import real leads first.
-
-The seed file is generated, not committed: `predev` and `prebuild` run the
-generator, so a fresh clone gets the same 60 leads. Run `npm run seed` to write it
-by hand. The generator is `scripts/gen-seed.mjs`; it is deterministic.
-
-## Optional live lead source (off)
-
-`scripts/fetch-live.mjs` uses the Google Places Text Search API.
-
-1. Add `GOOGLE_PLACES_API_KEY` to `.env`.
-2. Run `npm run fetch:live`.
-3. It writes `public/data/leads.live.json` with name, address, rating, review
-   count, website, phone, photos and distance.
-4. The app merges that file on load and marks the leads `live`.
-
-Google Places does not give unanswered review counts, social profiles or a logo
-check, so those stay empty and score low. No email addresses come from it. Confirm
-a lead by hand before you write.
-
-Without a key, the script stops and says so. The app never needs this step.
-
-## Data and privacy
-
-Everything is in `localStorage` under `lrw.state.v1`: imported leads, notes,
-weights, builds, call ticks and sent counts. Clearing browser data clears them.
-Export anything you want to keep.
-
-The only network calls are the optional `leads.live.json` fetch, the optional
-preview `/api` calls, and the send call to Resend or your SMTP server.
-
-## Project map
+## 9. Project map
 
 ```
-config/
-  scoring.json        weights, presets, signal scales, bands, thresholds
-  offers.json         offers, prices, rule order
-  email.json          sender, opt-out, caps, banned words, templates
-public/data/
-  leads.seed.json     generated: 60 fictional leads
-src/
-  lib/scoring.ts      score, offer rule, config imports
-  lib/emails.ts       draft build, observation, the strict check
-  lib/batches.ts      daily email and call batches, call script
-  lib/store.ts        localStorage state
-  lib/csv.ts          CSV parse, auto-map, merge shape
-  lib/deliverable.ts  four branded preview builders
-  pages/              one file per page
+config/                scoring, offers, email, lead search settings
+public/data/leads.json the real leads (empty until the finder runs)
 scripts/
-  serve.mjs           local static server + send API
-  fetch-live.mjs      optional Google Places source
-  gen-seed.mjs        sample data generator
+  find-leads.mjs       Tavily search -> facts only -> leads.json/Supabase
+  run-batch.ts         cron sender, uses src/lib for score/check
+  sync-inbox.mjs       AgentMail replies, bounces, opt-outs
+  mark.mjs             hold or reset one lead by hand
+  serve.mjs            local static server + send API
+  lib/                 env, mailer, lead storage, row mapping
+supabase/schema.sql    tables, RLS, anon read-only
+src/
+  lib/scoring.ts       score and offer rule
+  lib/emails.ts        draft, observation, strict check
+  lib/batches.ts       eligibility, daily queue, follow-up timing
+  lib/leadSource.ts    Supabase -> file -> empty
+  lib/supabase.ts      read-only browser client
+  lib/store.ts         browser state
+  pages/  components/
 ```
+
+`PROGRESS.md` says what is done, next and blocked. `ARCHITECTURE.md` shows the
+data flow and where each key goes.
 
 ## Not included
 
-No sign-in, no payments, no server database, no analytics, no tracking, no
-follow-up automation. The app only sends the batch you start, once.
+No sign-in, payments, analytics or tracking. No email is sent by a build, page
+load or test.
