@@ -1,10 +1,51 @@
 # Progress
 
-Updated: stage 4, 2026-12-10.
+Updated: stage 5, 2026-12-10.
 
 ## Done
 
-### Stage 4 (this round)
+### Stage 5 (this round)
+
+- **Channels re-ranked.** `config/rules.json` → `channels.order`: call 100,
+  form 90, email 80, social 60. `dailyPlan()` fills the day round-robin from
+  the best channel each lead really has, and prints the plan as counts ("4
+  form, 3 call, 2 email"). The Today page and `send:batch` show it.
+- **No-email hook.** `noEmailHook()` returns the sentence "I could not find an
+  email address on your site. That is one of the things I fix." only when the
+  lead has no address, no form, and a site that was actually read. It is a
+  `{{noEmail}}` token in every template and in the form message. The strict
+  check fails a draft that claims no address for a lead that has one.
+- **Money model in the copy.** One thing at one price, then the monthly option
+  as the next step: "If you want ongoing work after that, the monthly option is
+  social media at $199 a month, with a three month minimum." A monthly offer
+  itself says "This is a monthly service, with a three month minimum." $349
+  stays the door price. Prices and floors are unchanged. The strict check fails
+  a draft with a second offer price or a missing three month minimum.
+- **Proof by default.** `config/rules.json` → `demoSite` holds the URL, the
+  sentence and the category list. `demoSentence()` returns it only when the URL
+  is real (the placeholder flag is off), the category fits, and the URL is not
+  the lead's own domain. The copy says "Here is one we built for a Cleveland
+  business" and never calls it their site. One link at most; the strict check
+  fails any other link.
+- **Replies.** `npm run sync:inbox` (now TypeScript) saves every reply on the
+  lead with sender, subject, text, time and two flags: asked for a price, asked
+  for a call. It drafts a short answer in Corbin's voice (no hype, no emoji,
+  one question) and sends nothing. The lead profile shows the replies, the
+  flags, the draft with a copy button and a "mark answered" button.
+- **Nightly summary.** `npm run summary` prints sent by channel (email, form,
+  social, call), replies, replies asking for a call, and dollars quoted, then
+  lists the reply drafts waiting for him.
+- **Weekly report.** `npm run report` writes `reports/weekly.md`: leads, new
+  leads, verified emails, forms, phones, social pages, sent by channel,
+  replies, calls asked, dollars quoted, dollars closed. Email sends come from
+  `data/send-log.jsonl`; form, social and call sends from
+  `data/manual-sends.jsonl`, which the profile copies for him. Customers come
+  from `data/customers.json`. A missing source reads 0 and says so.
+- Rule tests: 19 groups. New groups cover the channel order and plan counts,
+  the no-email hook (both directions), the $349 door price with the three month
+  minimum, the demo guard, and reply flags plus the report table.
+
+### Stage 4
 
 - **Email trust.** Every address the enricher finds is checked against the
   business. It is verified only when the page is on the business's own site and
@@ -103,16 +144,24 @@ Updated: stage 4, 2026-12-10.
 
 ## Verified in this round
 
-- `npm run build` passes: TypeScript, all 14 rule-test groups, Vite build. New
-  groups cover news/generic rejection and signals, email trust (own domain, name
-  domain, personal, directory, off-site, no site), channel order and form
-  message, and the warm-up start date and verified-only sender.
+- `npm run build` passes: TypeScript, all 19 rule-test groups, Vite build.
+- `npm run report` writes `reports/weekly.md` and prints the same table.
+- `npm run summary` prints the nightly counts by channel and the reply asks.
+- `npm run enrich -- --limit 25 --force` runs and prints its own summary:
+  domains fetched, verified emails, unverified, forms, social pages, phones and
+  no-email count. This workspace has no leads, so every count read 0 here.
+- New test groups cover the channel order and the plan counts, the no-email
+  hook in both directions, the $349 door price with the three month minimum,
+  the demo link guard, and reply flags plus the weekly table.
+- Older groups still cover news/generic rejection, email trust and the
+  warm-up start date.
 - Extraction fixture: a Cloudflare-obfuscated address, a form with name/email/
   message fields, and an Instagram link were all read from one page; a bad
   `info@weddingrule.co` was extracted and then rejected by the trust check.
+- Finder `--dry-run`: 30 searches across three markets.
+- `configIssues()` returns no issues with the new signature and start date.
 - Finder `--dry-run`: 30 searches across three markets, local currency per
   market, no denied country.
-- `configIssues()` returns no issues with the new signature and start date.
 - Enricher ran on a real public page: fetched robots + page, recorded status and
   fetch time, set the site to not-mobile, wrote no email, and a second run used
   the cache with zero fetches.
@@ -123,26 +172,37 @@ Updated: stage 4, 2026-12-10.
 - Rule test: listicle/chain/directory rejection, dedupe, currency pricing, strict
   check in USD and GBP, one follow-up, 20-slot sheet and 10-point swap, warm-up
   ramp/hold, profit, learning with 30 sends.
-- Preview and production deployed; both URLs return HTTP 200.
 
 ## Still weak / blocked
 
-- The owner's 262-lead file is not in this workspace, so the new trust rules
-  were not run over his 7 emails. Re-run `npm run enrich -- --force` on that
-  file: unverified addresses will be kept for review and removed from sending.
+- `research/competition-notes.md` is not in this workspace. The two facts used
+  (about 30% of agencies publish prices; the monthly is where a small agency
+  earns) come from the stage 5 brief, not from the file.
+- This workspace has no leads, so every number in `reports/weekly.md` is 0. The
+  report and the summary read real records when the leads file is present.
+- The demo link is off on purpose: `demoSite.placeholder` is true. Set a real
+  URL and set `placeholder` to false to turn it on. Until then no email carries
+  a demo link.
+- Form, social and call sends live in the browser log. `reports/weekly.md`
+  counts them only after the lines are pasted into `data/manual-sends.jsonl`;
+  the lead profile has a "Copy log lines" button for that.
+- The reply draft always answers with the website offer and its price, then the
+  monthly option. A reply about a different offer gets that price corrected by
+  hand before sending.
+- The 262-lead file is not in this workspace, so the trust rules were not run
+  over its 7 emails. Re-run `npm run enrich -- --force` on that file.
 - No Tavily key here, so the live finder and the signal search loop were not
   run. Rejections and signal extraction are covered by tests only.
 - No AgentMail key, so no send happened. The verified-only pool and the
   shortfall message are tested with fixtures.
-- The personal-mailbox rule accepts any personal address printed on the
-  business's own site. A directory page copied onto that site could still pass.
-- The generic-title check uses a broad word list; a real business with a plain
-  name such as "Cleveland Car Repair" would be rejected on purpose.
-- The news check pairs a launch verb with a place or outlet; a short headline
-  with neither could still pass.
 
 ## Blocked / not tested (stage 3 notes)
 
+- No real Tavily key in this build, so `find:leads` has not been run live this
+  round. The attached stage 2 file was used to find the quality problems; the
+  new filter was tested on named cases.
+- No AgentMail key, so no real send and no real `sync:inbox`. The strict check
+  was tested with fixtures in USD and GBP.
 - No Supabase project here: the schema was written, not applied.
 - The learning loop has no real sends yet, so no bucket is ready. The panel says
   so honestly.
@@ -151,22 +211,25 @@ Updated: stage 4, 2026-12-10.
 
 1. Add keys to `.env`: `TAVILY_API_KEY`, `AGENTMAIL_API_KEY`,
    `AGENTMAIL_INBOX_ID`, `MAIL_FROM_EMAIL`; Supabase values if used.
-2. Run `npm run find:leads`, check kept leads against the new filters, then
-   `npm run enrich -- --force` on the existing 262 to re-check the 7 emails.
+2. Run `npm run find:leads`, then `npm run enrich -- --force` on the existing
+   262 to re-check the 7 emails and refresh forms and social pages.
 3. Work the channel list: calls first, then forms and social. Email stays the
    smallest pool on purpose.
-4. Enable the cron lines from the README (daily + weekly learn).
+4. Put a real demo URL in `config/rules.json` → `demoSite` and set
+   `placeholder` to false.
+5. Run `npm run summary` each night, `npm run report` each Monday, and paste the
+   manual send lines into `data/manual-sends.jsonl`.
 
 ## Config files
 
 | File | Controls |
 | --- | --- |
-| `config/rules.json` | lead quality, call sheet, enrichment, economics, markets + denylist, learning, sender, email trust |
+| `config/rules.json` | lead quality, channel order, money model, demo site, call sheet, enrichment, economics, markets + denylist, learning, sender |
 | `config/limits.json` | warm-up ramp, daily caps |
 | `config/leads.json` | markets, cities, categories, search phrases, directory hosts |
 | `config/scoring.json` | weights, presets, scales, bands, thresholds |
 | `config/offers.json` | offers, six-currency prices, floor percentage, rule order |
-| `config/email.json` | sender, opt-out, templates, strict check, follow-up wait |
+| `config/email.json` | sender, opt-out, templates, reply lines, strict check, follow-up wait |
 | `config/experiments.json` | active winners and the change log written by `npm run learn` |
 
 ## Commands
@@ -182,6 +245,8 @@ npm run find:leads -- --dry-run
 npm run enrich
 npm run enrich -- --limit 20
 npm run daily            # find -> enrich -> send
+npm run summary          # tonight: sent by channel, replies, asks, dollars
+npm run report           # weekly table -> reports/weekly.md
 npm run send:batch
 npm run send:batch -- --dry-run
 npm run learn            # weekly
