@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.env.local
+public/data/leads.live.json
+public/data/leads.seed.json
+/data/
+/shots/
+/tmp/
+*.local
+.DS_Store
