@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import './dash.css';
-import { navigate } from '../lib/router';
-import { activeSession, dashConfigured, signOut, takeLinkTokens, type Session } from '../lib/dash/auth';
-import { loadSession, saveSession } from '../lib/dash/auth';
+import { activeSession, dashConfigured, loadSession, saveSession, signOut, takeLinkTokens, type Session } from '../lib/dash/auth';
 import { dashConfig } from '../lib/dash/config';
 import { useDashData } from './useDashData';
 import { SignIn } from './SignIn';
@@ -19,6 +17,8 @@ const nav = [
   { path: '/app/replies', label: 'Replies', view: 'replies' },
   { path: '/app/deals', label: 'Money', view: 'deals' },
 ];
+
+const OWNER = dashConfig.signIn.email.toLowerCase();
 
 export function DashApp({ rest }: { rest: string[] }) {
   const data = useDashData();
@@ -39,7 +39,9 @@ export function DashApp({ rest }: { rest: string[] }) {
       .catch(() => setSession(loadSession()));
   }, []);
 
-  const signedIn = Boolean(session) || !dashConfigured();
+  const email = session && session !== 'checking' ? session.email : '';
+  const signedIn = Boolean(email) || !dashConfigured();
+  const owner = !email || email.toLowerCase() === OWNER;
 
   if (session === 'checking') {
     return (
@@ -53,6 +55,30 @@ export function DashApp({ rest }: { rest: string[] }) {
 
   if (!signedIn) {
     return <SignIn error={linkError} onSignedIn={() => activeSession().then(setSession).catch(() => setSession(loadSession()))} />;
+  }
+
+  if (!owner) {
+    return (
+      <div className="dash">
+        <div className="dash-shell" style={{ paddingTop: 48 }}>
+          <div className="dash-brand" style={{ fontSize: 14, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+            {dashConfig.business.name}
+          </div>
+          <h1 className="dash-h1">This dashboard is for the owner's account.</h1>
+          <p className="dash-sub">
+            You are signed in as {email}. This page only works for {dashConfig.signIn.email}. Sign out, then send a new link to the owner's address.
+          </p>
+          <button
+            className="dash-btn primary"
+            onClick={() => {
+              void signOut().then(() => setSession(null));
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -73,28 +99,20 @@ export function DashApp({ rest }: { rest: string[] }) {
 
       {data.error ? <div className="dash-shell" style={{ paddingBottom: 0 }}><div className="dash-banner bad">{data.error}</div></div> : null}
 
-      {view === 'today' ? <Today data={data} /> : null}
+      {view === 'today' ? (
+        <Today
+          data={data}
+          signedInAs={email}
+          onSignOut={() => {
+            void signOut().then(() => setSession(null));
+          }}
+        />
+      ) : null}
       {view === 'calls' ? <CallList data={data} /> : null}
       {view === 'lead' ? <LeadView id={decodeURIComponent(rest[1] ?? '')} data={data} /> : null}
       {view === 'replies' ? <Replies data={data} /> : null}
       {view === 'deals' ? <Deals data={data} /> : null}
       {view === 'sent' ? <Sent range={rest[1] === 'week' ? 'week' : 'today'} data={data} /> : null}
-
-      {view === 'today' && dashConfigured() ? (
-        <div className="dash-shell" style={{ paddingBottom: 0 }}>
-          <button
-            className="dash-btn quiet"
-            onClick={() => {
-              void signOut().then(() => {
-                setSession(null);
-                navigate('/app/today');
-              });
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      ) : null}
 
       <nav className="dash-nav" aria-label="Sections">
         <div className="dash-nav-inner">

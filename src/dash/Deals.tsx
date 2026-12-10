@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DashData } from './useDashData';
 import { dashConfig, money } from '../lib/dash/config';
-import { moneyTotals } from '../lib/dash/model';
+import { centsToDollars, dollarsToCents, moneyTotals } from '../lib/dash/model';
 import { writeRow, type DealRecord } from '../lib/dash/db';
 
 export function Deals({ data }: { data: DashData }) {
@@ -18,13 +18,13 @@ export function Deals({ data }: { data: DashData }) {
   }
 
   async function add() {
-    const value = Number(amount.replace(/[^0-9.]/g, ''));
-    if (!business.trim() || !Number.isFinite(value) || value <= 0) return;
+    const cents = dollarsToCents(amount);
+    if (!business.trim() || cents === null) return;
     const deal: DealRecord = {
       id: crypto.randomUUID(),
       lead_id: null,
       business: business.trim(),
-      amount: value,
+      amount_cents: cents,
       stage: 'quoted',
       note: note.trim() || null,
       at: new Date().toISOString(),
@@ -34,7 +34,7 @@ export function Deals({ data }: { data: DashData }) {
     setBusiness('');
     setAmount('');
     setNote('');
-    setSaved(`${deal.business}: ${money(deal.amount)} quoted`);
+    setSaved(`${deal.business}: ${money(centsToDollars(cents))} quoted`);
   }
 
   return (
@@ -44,11 +44,11 @@ export function Deals({ data }: { data: DashData }) {
 
       <div className="dash-stat-grid">
         <div className="dash-stat">
-          <div className="num">{money(totals.quoted)}</div>
+          <div className="num">{money(centsToDollars(totals.quoted))}</div>
           <div className="lab">Quoted</div>
         </div>
         <div className="dash-stat">
-          <div className="num">{money(totals.won)}</div>
+          <div className="num">{money(centsToDollars(totals.won))}</div>
           <div className="lab">Won</div>
         </div>
       </div>
@@ -60,7 +60,7 @@ export function Deals({ data }: { data: DashData }) {
             <div className="dash-card" key={deal.id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
                 <div style={{ fontWeight: 640 }}>{deal.business}</div>
-                <div style={{ fontWeight: 680 }}>{money(deal.amount)}</div>
+                <div style={{ fontWeight: 680 }}>{money(centsToDollars(deal.amount_cents))}</div>
               </div>
               <div className="dash-meta">
                 {new Date(deal.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {dashConfig.dealStages.find((s) => s.id === deal.stage)?.label ?? deal.stage}
