@@ -127,6 +127,8 @@ export function callReady(leads: DashLead[], calls: CallRecord[], deals: DealRec
         lead.status !== 'opted_out' &&
         lead.status !== 'replied' &&
         lead.status !== 'bounced' &&
+        lead.status !== 'done' &&
+        lead.status !== 'skipped' &&
         !closedLeads.has(lead.id),
     )
     .filter((lead) => lead.score >= dashConfig.calls.minScore)
