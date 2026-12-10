@@ -166,7 +166,6 @@ export function markSent(records: AppState['sent']) {
     });
     const outreach: Record<string, OutreachInfo> = { ...s.outreach };
     for (const record of records) {
-      const lead = leads.find((l) => l.id === record.leadId);
       const prev = outreach[record.leadId] ?? { leadId: record.leadId, sends: 0, followUps: 0 };
       outreach[record.leadId] = {
         ...prev,
@@ -205,6 +204,17 @@ export function addFormLog(leadId: string, entry: FormLogEntry) {
 
 export function addCallLog(leadId: string, entry: CallLogEntry) {
   update((s) => ({ ...s, callLog: { ...s.callLog, [leadId]: [...(s.callLog[leadId] ?? []), entry] } }));
+}
+
+export function markReplyAnswered(leadId: string, at: string) {
+  update((s) => ({
+    ...s,
+    leads: s.leads.map((l) =>
+      l.id === leadId
+        ? { ...l, replies: (l.replies ?? []).map((r) => (r.at === at ? { ...r, answeredAt: new Date().toISOString() } : r)) }
+        : l,
+    ),
+  }));
 }
 
 export function setCallOutcome(date: string, leadId: string, done: boolean) {

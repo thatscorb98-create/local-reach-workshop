@@ -22,6 +22,17 @@ export interface ChannelOption {
   score: number;
 }
 
+export interface ChannelPlanRow {
+  lead: Lead;
+  option: ChannelOption;
+}
+
+export interface ChannelPlan {
+  rows: ChannelPlanRow[];
+  counts: Record<Channel | 'none', number>;
+  label: string;
+}
+
 export interface ContactFormInfo {
   url: string;
   fields: string[];
@@ -36,6 +47,17 @@ export interface FormLogEntry {
   at: string;
   channel: 'form' | 'social';
   note: string;
+}
+
+export interface ReplyRecord {
+  at: string;
+  from: string;
+  subject: string;
+  text: string;
+  asksPrice: boolean;
+  asksCall: boolean;
+  draft: string;
+  answeredAt?: string;
 }
 
 export interface LeadNote {
@@ -132,6 +154,7 @@ export interface Lead {
   bouncedAt?: string;
   doNotContact?: boolean;
   followUps: number;
+  replies?: ReplyRecord[];
   notes?: LeadNote[];
   builds?: BuildRecord[];
   pages?: PageFetch[];
@@ -249,6 +272,13 @@ export interface EmailConfig {
   };
   templates: Record<OfferId, EmailTemplate[]>;
   followUp: EmailTemplate;
+  reply: {
+    thanks: string;
+    priceLine: string;
+    callLine: string;
+    previewLine: string;
+    signOff: string;
+  };
   send: {
     providerOrder: string[];
     fromNameEnv: string;
@@ -272,6 +302,9 @@ export interface EmailDraft {
   modelTokens: number;
   subjectStyle: string;
   openingStyle: string;
+  noEmailHook?: string;
+  monthly?: string;
+  demoUrl?: string;
 }
 
 export interface EmailCheck {
