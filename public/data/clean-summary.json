@@ -1,0 +1,25 @@
+{
+  "runAt": "2026-12-10T12:05:00Z",
+  "before": 445,
+  "after": 442,
+  "removed": 3,
+  "phonesCleared": 8,
+  "statesCorrected": 77,
+  "untouched": 357,
+  "stateSplit": { "OH": 343, "CO": 76, "GA": 18, "TN": 1, "unknown": 4 },
+  "tradeSplit": {
+    "food": 216,
+    "auto": 66,
+    "personal": 60,
+    "health": 39,
+    "retail": 18,
+    "fitness": 17,
+    "home": 13,
+    "pet": 12,
+    "none": 1
+  },
+  "ohioGreaterCleveland": 267,
+  "callSheet": { "size": 20, "ohio": 19, "clevelandAndSuburbs": 12 },
+  "plan": { "emailRows": 11, "queuedToday": 1 },
+  "note": "Counts only. No business name, phone or address is in this file; the leads and the call sheet stay local."
+}

@@ -20,6 +20,7 @@
     "summary": "tsx scripts/nightly-summary.ts",
     "report": "tsx scripts/report.ts",
     "call:sheet": "tsx scripts/call-sheet.ts",
+    "clean:leads": "tsx scripts/clean-leads.ts",
     "mark": "node scripts/mark.mjs",
     "send:forms": "tsx scripts/send-forms.ts"
   },
