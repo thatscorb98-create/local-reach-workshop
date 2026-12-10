@@ -5,21 +5,19 @@ import { previewOf } from '../lib/dash/model';
 import { writeRow } from '../lib/dash/db';
 import { classifyReply } from '../lib/replies';
 import { draftAnswer } from '../lib/dash/replyDraft';
-import { scored } from '../lib/dash/model';
-import type { Lead } from '../lib/types';
+import type { DashLead } from '../lib/dash/model';
 
 function draftFor(data: DashData, row: DashData['replies'][number]): string {
-  const lead: Lead | undefined =
+  const lead: DashLead | undefined =
     data.leads.find((l) => l.id === row.lead_id) ??
     data.leads.find((l) => l.email && row.sender && l.email.toLowerCase() === row.sender.toLowerCase());
   if (!lead) return row.draft ?? '';
-  const { offer } = scored(lead);
   const flags = classifyReply(row.preview ?? '');
   return draftAnswer({
     business: lead.business,
     text: row.preview ?? '',
-    offer: { label: offer.label, priceNote: offer.priceNote },
-    priceLabel: offer.priceLabel,
+    offer: { label: lead.offer.label, priceNote: lead.offer.priceNote },
+    priceLabel: lead.offer.priceLabel,
     asksPrice: flags.asksPrice,
     asksCall: flags.asksCall,
   });

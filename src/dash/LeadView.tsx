@@ -1,6 +1,6 @@
 import type { DashData } from './useDashData';
 import { money, offerById } from '../lib/dash/config';
-import { lastContact, scored } from '../lib/dash/model';
+import { lastContact } from '../lib/dash/model';
 
 export function LeadView({ id, data }: { id: string; data: DashData }) {
   const lead = data.leads.find((l) => l.id === id);
@@ -13,7 +13,6 @@ export function LeadView({ id, data }: { id: string; data: DashData }) {
       </div>
     );
   }
-  const { score, reason, offer } = scored(lead);
   const last = lastContact(lead, data.calls, data.deals);
   const phoneDigits = (lead.phone ?? '').replace(/[^\d+]/g, '');
 
@@ -28,16 +27,16 @@ export function LeadView({ id, data }: { id: string; data: DashData }) {
 
       <div className="dash-card">
         <div className="dash-meta">Score</div>
-        <div style={{ fontSize: 28, fontWeight: 680 }}>{score}<span className="dash-meta" style={{ fontSize: 15, fontWeight: 400 }}> / 100</span></div>
+        <div style={{ fontSize: 28, fontWeight: 680 }}>{lead.score}<span className="dash-meta" style={{ fontSize: 15, fontWeight: 400 }}> / 100</span></div>
 
         <div className="dash-label" style={{ marginTop: 14 }}>Why we call</div>
-        <div style={{ fontSize: 17 }}>{reason}</div>
+        <div style={{ fontSize: 17 }}>{lead.reason}</div>
 
         <div className="dash-label" style={{ marginTop: 14 }}>Offer</div>
         <div style={{ fontSize: 17 }}>
-          {offer.label} · {money(offer.price)} <span className="dash-meta">{offer.priceNote}</span>
+          {lead.offer.label} · {money(lead.offer.price)} <span className="dash-meta">{lead.offer.priceNote}</span>
         </div>
-        <div className="dash-meta" style={{ marginTop: 6 }}>{offerById(offer.id)?.pitch}</div>
+        <div className="dash-meta" style={{ marginTop: 6 }}>{offerById(lead.offer.id)?.pitch}</div>
       </div>
 
       <div className="dash-card">
@@ -55,11 +54,14 @@ export function LeadView({ id, data }: { id: string; data: DashData }) {
         <div>{lead.address || lead.neighborhood || 'Not on file'}</div>
 
         <div className="dash-label">Website</div>
-        {lead.website.url ? (
-          <a className="dash-link" href={lead.website.url} target="_blank" rel="noreferrer">{lead.website.url}</a>
+        {lead.websiteUrl ? (
+          <a className="dash-link" href={lead.websiteUrl} target="_blank" rel="noreferrer">{lead.websiteUrl}</a>
         ) : (
           <div className="dash-meta">No website found</div>
         )}
+
+        <div className="dash-label">Status</div>
+        <div>{lead.status.replaceAll('_', ' ')}</div>
 
         <div className="dash-label">Last contact</div>
         <div>{last ? `${new Date(last.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${last.label}` : 'Not contacted yet'}</div>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DashData } from './useDashData';
 import { dashConfig, money } from '../lib/dash/config';
 import { callQueue, lastContact } from '../lib/dash/model';
-import { writeRow, type CallRecord, type DealRecord } from '../lib/dash/db';
+import { writeLeadStatus, writeRow, type CallRecord, type DealRecord } from '../lib/dash/db';
 
 export function CallList({ data }: { data: DashData }) {
   const queue = callQueue(data.leads, data.calls, data.deals);
@@ -15,7 +15,7 @@ export function CallList({ data }: { data: DashData }) {
 
   useEffect(() => {
     setNote('');
-  }, [current?.lead.id]);
+  }, [current?.id]);
 
   if (!current) {
     return (
@@ -27,7 +27,7 @@ export function CallList({ data }: { data: DashData }) {
     );
   }
 
-  const { lead, score, reason, offer } = current;
+  const lead = current;
   const last = lastContact(lead, data.calls, data.deals);
 
   async function choose(outcomeId: string) {
@@ -46,13 +46,18 @@ export function CallList({ data }: { data: DashData }) {
     await writeRow('calls', { ...call });
     data.appendCall(call);
 
+    if (outcome?.leadStatus) {
+      await writeLeadStatus(lead.id, outcome.leadStatus);
+      data.setLeadStatus(lead.id, outcome.leadStatus);
+    }
+
     if (outcome?.dealStage) {
       const stage = dashConfig.dealStages.find((s) => s.id === outcome.dealStage);
       const deal: DealRecord = {
         id: crypto.randomUUID(),
         lead_id: lead.id,
         business: lead.business,
-        amount: offer.price,
+        amount_cents: Math.round(lead.offer.price * 100),
         stage: outcome.dealStage,
         note: note.trim() || (stage ? `${stage.label} on a call` : null),
         at,
@@ -69,7 +74,7 @@ export function CallList({ data }: { data: DashData }) {
   return (
     <div className="dash-shell">
       <div className="dash-meta" style={{ marginTop: 16 }}>
-        Call {Math.min(index + 1, queue.length)} of {queue.length} · score {score}
+        Call {Math.min(index + 1, queue.length)} of {queue.length} · score {lead.score}
       </div>
 
       <div className="dash-card" style={{ marginTop: 10 }}>
@@ -87,10 +92,10 @@ export function CallList({ data }: { data: DashData }) {
 
         <div className="dash-reason">
           <strong>Why: </strong>
-          {reason}
+          {lead.reason}
         </div>
         <div className="dash-meta">
-          Offer: {offer.label} · {money(offer.price)} {offer.priceNote}
+          Offer: {lead.offer.label} · {money(lead.offer.price)} {lead.offer.priceNote}
         </div>
         {last ? <div className="dash-meta">Last contact: {new Date(last.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {last.label}</div> : null}
       </div>
@@ -109,9 +114,9 @@ export function CallList({ data }: { data: DashData }) {
       </div>
 
       {saved ? <div className="dash-banner">{saved} saved.</div> : null}
-      <p className="dash-note">Saved with the time and the phone keeps a copy until the database has it.</p>
+      <p className="dash-note">Saved with the time. If the phone has no signal, the note waits here and goes out on Sync.</p>
 
-      <a className="dash-btn quiet" href="#/app/lead" onClick={(e) => { e.preventDefault(); location.hash = `#/app/lead/${lead.id}`; }}>
+      <a className="dash-btn quiet" href={`#/app/lead/${lead.id}`}>
         Open the full lead
       </a>
     </div>
