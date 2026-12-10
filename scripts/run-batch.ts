@@ -128,6 +128,8 @@ for (const [index, { lead, kind }] of selected.entries()) {
   if (draft.variety) {
     const conflict = varietyConflict(draft.variety, recent);
     if (conflict.length) check = { ok: false, failures: [`Variety gate: ${conflict.join('; ')}.`], words: check.words };
+    // A dry run must rotate too: the pick counts as used once it passes the gate.
+    if (check.ok) recent.push({ ...draft.variety, at: new Date().toISOString(), subject: draft.subject });
   }
   if (!check.ok) {
     heldCount++;
@@ -168,7 +170,6 @@ for (const [index, { lead, kind }] of selected.entries()) {
       variety: draft.variety ?? lead.variety,
       lastSubject: draft.subject,
     });
-    if (draft.variety) recent.push({ ...draft.variety, at, subject: draft.subject });
     await logEmail({
       leadId: lead.id,
       business: lead.business,
