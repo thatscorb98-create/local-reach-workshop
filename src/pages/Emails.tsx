@@ -40,6 +40,7 @@ export function EmailsPage() {
 
   const delay = Math.max(5, emailConfig.daily.sendDelaySeconds);
   const capLeft = budgetWarmup(emailConfig.daily.emailCap, warm.remaining);
+  const shortfall = Math.max(0, capLeft - ready.length);
   const canSend = Boolean(sender?.available) && ready.length > 0 && capLeft > 0 && !sending;
   const shown = onlyHeld ? held : rows;
 
@@ -103,7 +104,7 @@ export function EmailsPage() {
           <h1>{rows.length} emails for today.</h1>
           <p className="sub">
             One first email per lead and at most one follow-up, filled from that lead’s facts. Every draft passes a strict check before it
-            can send. Held drafts show the exact reason.
+            can send. Held drafts show the exact reason. Only verified addresses are in this queue.
           </p>
         </div>
         <div className="row">
@@ -125,6 +126,13 @@ export function EmailsPage() {
               {warm.note} Bounce or complaint: −{limitsConfig.warmup.bounceDrop} and a {limitsConfig.warmup.holdDays}-day pause. Once warm, a
               weekday keeps at least {limitsConfig.warmup.weekdayFloor}. The ramp lives in <span className="mono">config/limits.json</span>.
             </p>
+            {shortfall > 0 ? (
+              <p className="small" style={{ marginTop: 6, color: 'var(--warn)' }}>
+                <strong>Verified-email shortfall:</strong> warm-up allows {capLeft}, but only {ready.length} verified address
+                {ready.length === 1 ? '' : 'es'} are ready. It sends {ready.length} and keeps the bar. Unverified addresses never enter this
+                queue.
+              </p>
+            ) : null}
           </div>
           <span className="chip outline">{warm.warm ? 'Warm' : `Step ${warm.stage}`}</span>
         </div>
@@ -209,7 +217,7 @@ export function EmailsPage() {
           <span>
             <strong>Send is off.</strong> {sender?.missing?.length ? `Missing: ${sender.missing.join(', ')}. ` : ''}Drafts are ready and
             copyable now. To send from this page, use the local sender above. Nothing is ever sent to a replied, bounced, opted-out or
-            do-not-contact lead, or to a lead with no email.
+            do-not-contact lead, or to a lead with no verified email.
           </span>
         </Notice>
       ) : null}
@@ -231,7 +239,7 @@ export function EmailsPage() {
           {onlyHeld
             ? 'Every draft passes the check. Nothing is waiting on a fix.'
             : state.leads.length
-              ? 'Every lead with an email is contacted, replied, opted out, or already sent today. Run the finder again or import new leads.'
+              ? 'No lead has a verified email that is ready today. Call or use the contact form. Run the finder again or import new leads.'
               : 'Run npm run find:leads or import a CSV on the Leads page. No email is invented when there is no lead.'}
         </EmptyState>
       ) : (
@@ -301,7 +309,7 @@ export function EmailsPage() {
       <p className="small muted" style={{ marginTop: 20 }}>
         The site sends nothing on page load. A batch sends only when you press the button or cron runs{' '}
         <span className="mono">npm run send:batch</span>. Follow-ups go out once, {emailConfig.daily.followUpAfterDays} days after the first
-        email, never more than two emails to one business.
+        email, never more than two emails to one business. An unverified address is never sent by this page.
       </p>
     </div>
   );
