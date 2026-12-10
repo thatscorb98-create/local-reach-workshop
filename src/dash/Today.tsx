@@ -1,6 +1,6 @@
 import type { DashData } from './useDashData';
 import { dashConfig, money } from '../lib/dash/config';
-import { callQueue, moneyTotals } from '../lib/dash/model';
+import { callQueue, centsToDollars, moneyTotals } from '../lib/dash/model';
 import { navigate } from '../lib/router';
 
 function startOfWeek(): Date {
@@ -12,7 +12,7 @@ function startOfWeek(): Date {
   return start;
 }
 
-export function Today({ data }: { data: DashData }) {
+export function Today({ data, signedInAs, onSignOut }: { data: DashData; signedInAs: string; onSignOut: () => void }) {
   const queue = callQueue(data.leads, data.calls, data.deals);
   const todayKey = new Date().toLocaleDateString('en-CA');
   const weekStart = startOfWeek().getTime();
@@ -22,7 +22,7 @@ export function Today({ data }: { data: DashData }) {
   const totals = moneyTotals(data.deals);
 
   const stat = (value: string | number, label: string, href: string) => (
-    <a className="dash-stat" href={`#${href}`}>
+    <a className="dash-stat" href={`#${href}`} key={label}>
       <div className="num">{value}</div>
       <div className="lab">{label}</div>
     </a>
@@ -31,20 +31,20 @@ export function Today({ data }: { data: DashData }) {
   return (
     <div className="dash-shell">
       <h1 className="dash-h1">Today.</h1>
-      <p className="dash-sub">{queue.length ? `${queue.length} calls ready. Start with ${queue[0].lead.business}.` : 'The call list is clear.'}</p>
+      <p className="dash-sub">{queue.length ? `${queue.length} calls ready. Start with ${queue[0].business}.` : 'The call list is clear.'}</p>
 
       <div className="dash-stat-grid">
         {stat(queue.length, 'Leads ready to call', '/app/calls')}
         {stat(waiting, 'Replies waiting', '/app/replies')}
         {stat(sentToday, 'Emails sent today', '/app/sent/today')}
         {stat(sentWeek, 'Emails sent this week', '/app/sent/week')}
-        {stat(money(totals.quoted), 'Quoted', '/app/deals')}
-        {stat(money(totals.won), 'Won', '/app/deals')}
+        {stat(money(centsToDollars(totals.quoted)), 'Quoted', '/app/deals')}
+        {stat(money(centsToDollars(totals.won)), 'Won', '/app/deals')}
       </div>
 
       <div className="dash-label">Work</div>
       <a className="dash-card" href="#/app/calls">
-        <div className="title" style={{ fontWeight: 640, fontSize: 19 }}>Start calls</div>
+        <div style={{ fontWeight: 640, fontSize: 19 }}>Start calls</div>
         <div className="dash-meta">{queue.length} ready, one at a time.</div>
       </a>
       <a className="dash-card" href="#/app/replies">
@@ -54,7 +54,7 @@ export function Today({ data }: { data: DashData }) {
       <a className="dash-card" href="#/app/deals">
         <div style={{ fontWeight: 640, fontSize: 19 }}>Money</div>
         <div className="dash-meta">
-          {money(totals.quoted)} quoted, {money(totals.won)} won.
+          {money(centsToDollars(totals.quoted))} quoted, {money(centsToDollars(totals.won))} won.
         </div>
       </a>
 
@@ -66,14 +66,21 @@ export function Today({ data }: { data: DashData }) {
 
       {data.source === 'file' ? (
         <div className="dash-banner">
-          The database is not connected. Leads come from the local file, so calls, deals and replies cannot be saved yet.
+          You are signed out of the database. This is a read-only view of the leads file; calls, deals and replies are not saved.
         </div>
       ) : null}
-      {data.pending ? <div className="dash-banner warn">{data.pending} change{pendingLabel(data.pending)} waiting to save. Tap Sync.</div> : null}
+      {data.pending ? (
+        <div className="dash-banner">
+          {data.pending} change{data.pending === 1 ? '' : 's'} waiting to save. Tap Sync.
+        </div>
+      ) : null}
+
+      <div className="dash-label">Account</div>
+      <div className="dash-card">
+        <div className="dash-meta">Signed in as</div>
+        <div style={{ fontWeight: 620, wordBreak: 'break-word', marginBottom: 12 }}>{signedInAs || 'not signed in'}</div>
+        <button className="dash-btn" onClick={onSignOut}>Sign out</button>
+      </div>
     </div>
   );
-}
-
-function pendingLabel(n: number): string {
-  return n === 1 ? '' : 's';
 }
