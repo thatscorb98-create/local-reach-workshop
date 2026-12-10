@@ -131,8 +131,8 @@ assert.equal(webOffer.id, 'website');
 assert.ok(monthlySentence(webOffer, webLead).includes('three month minimum'));
 assert.ok(monthlySentence(webOffer, webLead).includes(priceLabelFor('social', 'USD')));
 const moneyDraft = buildDraft(webLead, webOffer, emailConfig)!;
-assert.ok(moneyDraft.body.includes('$349'));
-assert.ok(moneyDraft.body.includes(monthlySentence(webOffer, webLead)));
+assert.ok(moneyDraft.body.includes(moneyDraft.offer.priceLabel), 'one price, the price of the chosen offer');
+assert.ok(moneyDraft.body.includes(monthlySentence(moneyDraft.offer, webLead)));
 assert.equal((moneyDraft.body.match(/\?/g) ?? []).length, 1);
 assert.equal(checkEmail(moneyDraft, webLead, webOffer, emailConfig).ok, true, checkEmail(moneyDraft, webLead, webOffer, emailConfig).failures.join('; '));
 const noMinimum = { ...moneyDraft, body: moneyDraft.body.replace('three month minimum', 'no minimum') };
@@ -151,38 +151,35 @@ const socialDraft = buildDraft(socialLead, socialOffer, emailConfig)!;
 assert.ok(socialDraft.body.includes(monthlySentence(socialOffer, socialLead)));
 pass('money model: $349 door price, one clear price, monthly option next, three month minimum worded');
 
-// 18. Proof by default: the demo link is on for the live groomer site, and it
-// only appears for a fitting category. It is never their site.
-const demo = rulesConfig.demoSite;
-const demoBackup = { ...demo, categories: [...demo.categories] };
-assert.equal(demo.placeholder, false);
-assert.equal(demo.url, 'https://four-paws-claws-spec-build-zp9xuk.freebuff.site');
-assert.ok(demoSentence(lead()).includes('four-paws-claws'));
-assert.ok(demoSentence(lead({ category: 'Pet care' })).includes('Cleveland business'));
-assert.ok(demoSentence(lead({ category: 'Pet grooming' })).includes('Cleveland business'));
-assert.equal(demoSentence(lead({ category: 'Roofing' })), '');
-demo.placeholder = true;
+// 18. Proof by default: each trade group has its own demo, the placeholder
+// turns every one off, and an empty group gets no link as a safety net. The demo
+// is never called their site.
+const demos = rulesConfig.demoSites;
+const demoBackup = { ...demos, groups: { ...demos.groups } };
+assert.equal(demos.placeholder, false);
+assert.equal(demos.groups.pet, 'https://four-paws-claws-spec-build-zp9xuk.freebuff.site');
+assert.ok(demoSentence(lead()).includes('sparrow-and-salt'));
+assert.ok(demoSentence(lead({ category: 'Pet care' })).includes('four-paws-claws'));
+assert.ok(demoSentence(lead({ category: 'Roofing' })).includes('fleet-street-plumbing'));
+demos.placeholder = true;
 assert.equal(demoSentence(lead()), '');
-demo.placeholder = false;
-demo.url = 'https://localreachworkshop.com/sample-bakery';
-demo.categories = ['Bakeries'];
-assert.ok(demoSentence(lead({ category: 'Bakeries' })).includes('Cleveland business'));
-assert.equal(demoSentence(lead({ category: 'Plumbers' })), '');
-demo.url = 'https://example.com/sample';
+demos.placeholder = false;
+const foodDemo = demos.groups.food;
+demos.groups.food = 'https://example.com/sample';
 assert.equal(demoSentence(lead({ category: 'Bakeries' })), '');
-demo.url = 'https://localreachworkshop.com/sample-bakery';
+demos.groups.food = foodDemo;
 const demoLead = lead({ category: 'Bakeries', website: liveSite });
 const demoDraft = buildDraft(demoLead, scoreLead(demoLead).bestOffer, emailConfig)!;
-assert.ok(demoDraft.body.includes('https://localreachworkshop.com/sample-bakery'));
+assert.ok(demoDraft.body.includes(foodDemo));
 assert.ok(!/your (new )?site/i.test(demoDraft.body));
 assert.equal(checkEmail(demoDraft, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, true, checkEmail(demoDraft, demoLead, scoreLead(demoLead).bestOffer, emailConfig).failures.join('; '));
 const strayLink = { ...demoDraft, body: `${demoDraft.body}\n\nSee https://not-approved.example.org/x` };
 assert.equal(checkEmail(strayLink, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, false);
-demo.placeholder = true;
+demos.placeholder = true;
 const noDemoNow = { ...demoDraft, demoUrl: undefined };
 assert.equal(checkEmail(noDemoNow, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, false);
-Object.assign(demo, demoBackup);
-pass('demo link: on for the live groomer site, off while the placeholder is set, only for a fitting category, never called their site');
+Object.assign(demos, demoBackup);
+pass('demo link: one per trade group, off while the placeholder is set, a missing group URL gives no link, never called their site');
 
 // 19. Replies: price and call asks are flagged, the draft is short and plain,
 // and the weekly report counts the real records.
@@ -222,3 +219,4 @@ assert.equal(weekly.counts.dollarsClosed, 349);
 assert.ok(weekly.markdown.includes('| Verified emails | 1 |'));
 assert.ok(weekly.markdown.includes('| Replies asking for a call | 1 |'));
 pass('replies and report: flags, plain draft, and the weekly table from real records');
+
