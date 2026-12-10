@@ -1,1 +1,202 @@
-__PLACEHOLDER__
+{
+  "version": "7.0.0",
+  "channels": {
+    "order": { "call": 100, "form": 90, "email": 80, "social": 60 },
+    "planLimit": 50
+  },
+  "search": {
+    "order": ["ddg", "tavily", "bing"],
+    "resultsPerPage": 20,
+    "delayMinMs": 1500,
+    "delayMaxMs": 2000,
+    "maxTries": 3,
+    "backoffMs": 4000,
+    "timeoutMs": 20000,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "hardStopOnBlock": true,
+    "tavilyKeyEnv": "TAVILY_API_KEY"
+  },
+  "moneyModel": {
+    "doorOffer": "website",
+    "monthlyOffer": "social",
+    "minMonths": 3,
+    "minMonthsWords": "three"
+  },
+  "demoSite": {
+    "url": "https://four-paws-claws-spec-build-zp9xuk.freebuff.site",
+    "note": "Here is one we built for a Cleveland business:",
+    "categories": [
+      "Restaurants", "Cafes", "Barbers", "Salons", "Gyms", "Auto repair", "Plumbers",
+      "Dentists", "Cleaning", "Landscaping", "Tattoo", "Pet care", "Pet grooming", "Bakeries", "Contractors"
+    ],
+    "placeholder": false
+  },
+  "leadQuality": {
+    "maxLocations": 5,
+    "nameMaxWords": 8,
+    "titleMaxWords": 12,
+    "minPhoneDigits": 7,
+    "rejectTitlePatterns": [
+      "^\\s*\\d+\\s+",
+      "\\b\\d+\\s+(best|top|most|popular|great|cheap)\\b",
+      "\\b(best|top|most popular|favourite|favorite|greatest)\\b",
+      "\\bnear me\\b",
+      "\\b(guide|roundup|list of|things to do|where to|directory|comparison|vs\\.?|review of|reviews of)\\b",
+      "\\b(open now|hours and reviews|reviews and hours)\\b",
+      "\\bhow to\\b",
+      "^\\s*(the\\s+)?(best|top)\\b"
+    ],
+    "newsTitlePatterns": [
+      "\\b(opens?|opening|launch(es|ed|ing)?|announc(e|es|ed|ing)|now open|ribbon[- ]cutting|celebrat(e|es|ed|ing)|expansion|new store|acqui(re|res|red|sition))\\b",
+      "\\b(set|due|scheduled|planned)\\s+to\\s+open\\b"
+    ],
+    "genericTitleWords": [
+      "hair", "haircut", "salon", "barber", "beauty", "nail", "nails", "spa", "massage",
+      "car", "auto", "repair", "tyre", "tire", "garage", "mechanic", "panel", "body",
+      "apartment", "house", "home", "office", "commercial", "carpet", "window", "gutter", "cleaning",
+      "plumber", "plumbing", "electrician", "electrical", "locksmith", "roofing", "painter", "landscaping",
+      "dentist", "dentists", "dental", "doctor", "clinic", "physio", "chiropractor", "vet", "veterinary",
+      "garden", "gardeners", "gardening", "maintenance", "cakes", "cleaners", "news", "world", "watch", "live",
+      "cafe", "coffee", "restaurant", "bakery", "baker", "takeaway", "pizza", "bar", "pub",
+      "gym", "fitness", "yoga", "pilates", "tattoo", "groomer", "grooming", "pet", "dog",
+      "store", "shop", "services", "service", "solutions", "company", "contractor", "specialist", "centre", "center",
+      "black", "white", "local", "new", "classic", "premier", "quality", "affordable", "cheap", "emergency"
+    ],
+    "rejectNamePatterns": [
+      "^\\d",
+      "[?]",
+      "\\b(best|top|near me|cheap|cheapest|guide|directory|roundup|list|coupon|deals?)\\b",
+      "^\\s*(about( us)?|home|welcome|services|contact|menu|blog|locations?|hours|reviews?|gallery|book now|shop)\\s*$",
+      "^\\s*(24[- /]?7|24[- ]?hour|emergency)\\b.*\\b(plumber|electrician|locksmith|tow|water|restoration)\\b",
+      "\\bin\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?,\\s*(OH|Ohio|CA|Canada|UK|USA)\\b"
+    ],
+    "commaAreaPattern": ",\\s*[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?\\s*,\\s*(OH|Ohio|CA|TX|NY|FL|WA|ON|BC|QC|England|Scotland|NSW|VIC|QLD)\\b",
+    "chainNames": [
+      "mcdonald", "subway", "starbucks", "dunkin", "burger king", "wendy", "taco bell", "kfc", "popeyes",
+      "chipotle", "domino", "pizza hut", "papa john", "little caesars", "papa murphy", "7-eleven", "circle k",
+      "cvs", "walgreens", "rite aid", "walmart", "target", "costco", "sam's club", "aldi", "kroger", "safeway",
+      "publix", "whole foods", "trader joe", "home depot", "lowe's", "best buy", "ikea", "staples", "office depot",
+      "planet fitness", "anytime fitness", "la fitness", "goodlife fitness", "great clips", "supercuts", "sport clips",
+      "massage envy", "jiffy lube", "midas", "firestone", "pep boys", "aamco", "meineke", "valvoline",
+      "mr. rooter", "roto-rooter", "chem-dry", "stanley steemer", "budget blinds", "college hunks", "two men and a truck",
+      "servicemaster", "terminix", "orkin", "aamco", "u-haul", "hertz", "enterprise rent", "avis", "budget rent",
+      "marriott", "hilton", "holiday inn", "best western", "hyatt", "ihop", "denny's", "applebee", "chili's",
+      "olive garden", "red lobster", "outback", "texas roadhouse", "buffalo wild wings", "panda express", "five guys",
+      "shake shack", "panera", "tim hortons", "second cup", "boston pizza", "the keg", "nando's", "pret a manger",
+      "greggs", "wagamama", "pizza express", "harvester", "toby carvery", "spoons", "wethers", "costa coffee",
+      "caffe nero", "boost juice", "grill'd", "the coffee club", "hell pizza", "domino's"
+    ],
+    "franchiseWords": ["franchise", "franchising", "locations across", "find a location", "our locations", "store locator"],
+    "genericInboxPrefixes": ["info", "contact", "hello", "admin", "sales", "office", "support", "team", "enquiries", "enquiry", "reception", "bookings"],
+    "socialHosts": ["facebook.com", "instagram.com", "linkedin.com", "tiktok.com"],
+    "listingHosts": ["business.site", "squarespace.com", "wixsite.com", "weebly.com", "wordpress.com", "blogspot.com", "godaddysites.com"],
+    "aggregatorPathPatterns": [
+      "/best-", "/top-", "/list", "/directory", "/business/", "/listing", "-reviews", "/reviews",
+      "/blog/", "/article", "/city/", "/state/", "/near-me", "/categories/", "/search"
+    ]
+  },
+  "callSheet": {
+    "size": 20,
+    "hotMin": 80,
+    "warmMin": 65,
+    "swapMargin": 10,
+    "swapReason": "Queued lead scores at least 10 points above the lowest lead on the sheet."
+  },
+  "enrichment": {
+    "timeoutMs": 10000,
+    "maxPages": 3,
+    "cacheHours": 24,
+    "requestGapMs": 1200,
+    "paths": ["/", "/contact", "/about"],
+    "maxEmailsPerLead": 2,
+    "maxPhonesPerLead": 2,
+    "oldCopyrightYears": 3,
+    "ignoreEmails": ["sentry.io", "wixpress.com", "example.com", "domain.com", "email.com", "yourdomain.com"],
+    "ignoreEmailsLocal": ["noreply", "no-reply", "donotreply", "privacy", "abuse", "postmaster", "webmaster", "wordpress", "sentry"]
+  },
+  "emailTrust": {
+    "minTokenLength": 4,
+    "personalDomains": [
+      "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "live.ie", "live.com.au",
+      "yahoo.com", "yahoo.ie", "yahoo.co.uk", "yahoo.com.au", "icloud.com", "me.com", "mac.com",
+      "aol.com", "protonmail.com", "proton.me", "gmx.com", "gmx.ie", "mail.com", "yandex.com", "zoho.com"
+    ],
+    "blockedDomains": [
+      "weddingrule.co", "dentalnpi.com", "inkfinder.tattoo", "tripadvisor.com", "yelp.com", "yelp.ie",
+      "google.com", "facebook.com", "instagram.com", "linkedin.com", "tiktok.com", "pinterest.com",
+      "fresha.com", "booksy.com", "styleseat.com", "vagaro.com", "square.site", "squareup.com", "calendly.com",
+      "opentable.com", "resy.com", "tock.com", "sevenrooms.com", "thefork.com", "quandoo.com",
+      "wix.com", "wixsite.com", "squarespace.com", "wordpress.com", "godaddy.com", "weebly.com",
+      "shopify.com", "webflow.io", "webflow.com", "business.site", "site123.me", "strikingly.com",
+      "yellowpages.com", "yellowpages.ie", "yell.com", "whitepages.com", "manta.com", "hotfrog.com",
+      "bbb.org", "angi.com", "angieslist.com", "thumbtack.com", "taskrabbit.com", "bark.com",
+      "justdial.com", "sortlist.com", "clutch.co", "goodfirms.co", "designrush.com",
+      "healthgrades.com", "zocdoc.com", "ratemds.com", "dentistrytoday.com", "1800dentist.com",
+      "openinghours.ie", "goldenpages.ie", "eircom.net", "sentry.io", "example.com", "yourdomain.com"
+    ]
+  },
+  "economics": {
+    "pContact": { "email": 0.55, "phone": 0.35 },
+    "pReply": { "website": 0.18, "reviews": 0.14, "social": 0.10, "design": 0.08 },
+    "pClose": { "website": 0.30, "reviews": 0.35, "social": 0.40, "design": 0.25 },
+    "needGate": 50,
+    "upsellRate": 0.35,
+    "costPerEmailUsd": 0.002,
+    "costPerCallUsd": 0.15,
+    "modelCostPer1kTokensUsd": 0,
+    "currencyToUsd": { "USD": 1, "CAD": 0.74, "GBP": 1.27, "EUR": 1.08, "AUD": 0.66, "NZD": 0.61 }
+  },
+  "learning": {
+    "minSendsPerBucket": 30,
+    "retireMargin": 0.05,
+    "buckets": ["category", "country", "offer", "variant", "weekday", "hour", "subjectStyle", "openingStyle"],
+    "neverChange": ["price", "floor", "optOut", "checks"],
+    "outcomes": ["replied", "bounced", "no_reply"]
+  },
+  "markets": {
+    "perDay": 1,
+    "englishFirst": ["US"],
+    "denylist": {
+      "DE": "Cold email needs prior consent (UWG).",
+      "AT": "Cold email needs prior consent (TKG).",
+      "FR": "Cold email to people needs prior consent (CNIL).",
+      "NL": "Cold email needs prior consent (Telecommunicatiewet).",
+      "BE": "Cold email needs prior consent.",
+      "IT": "Cold email needs prior consent (Garante).",
+      "ES": "Cold email needs prior consent (LSSI).",
+      "PL": "Cold email needs prior consent.",
+      "SE": "Cold email needs prior consent (Marketing Act).",
+      "NO": "Cold email needs prior consent.",
+      "DK": "Cold email needs prior consent.",
+      "FI": "Cold email needs prior consent.",
+      "CH": "Cold email needs prior consent (UWG).",
+      "LU": "Cold email needs prior consent.",
+      "PT": "Cold email needs prior consent.",
+      "GR": "Cold email needs prior consent.",
+      "CZ": "Cold email needs prior consent.",
+      "HU": "Cold email needs prior consent.",
+      "RO": "Cold email needs prior consent.",
+      "SK": "Cold email needs prior consent.",
+      "SI": "Cold email needs prior consent.",
+      "HR": "Cold email needs prior consent.",
+      "BG": "Cold email needs prior consent.",
+      "EE": "Cold email needs prior consent.",
+      "LV": "Cold email needs prior consent.",
+      "LT": "Cold email needs prior consent.",
+      "MT": "Cold email needs prior consent.",
+      "CY": "Cold email needs prior consent.",
+      "IS": "Cold email needs prior consent.",
+      "LI": "Cold email needs prior consent."
+    }
+  },
+  "sender": {
+    "signatureName": "Corbin Sullivan",
+    "signatureBusiness": "Local Reach Workshop",
+    "signatureEmail": "thatscorb98@gmail.com",
+    "signatureAddress": "1223 Argonne Rd, South Euclid, OH 44121",
+    "followUpAfterDays": 4,
+    "maxEmailsPerBusiness": 2,
+    "replyStopHours": 0,
+    "bounceStopsSending": true
+  }
+}
