@@ -175,6 +175,21 @@
       "no-photos",
       "old-copyright"
     ],
+    "observationOffers": {
+      "no-website": ["website"],
+      "no-email": ["website"],
+      "not-https": ["website"],
+      "old-copyright": ["website"],
+      "no-mobile": ["website"],
+      "no-form": ["website"],
+      "phone-only-booking": ["website"],
+      "no-hours": ["website"],
+      "page-failed": ["website"],
+      "facebook-only": ["social"],
+      "no-reviews": ["reviews"],
+      "unanswered-reviews": ["reviews"],
+      "no-photos": ["design"]
+    },
     "asks": {
       "call": "Would a short call this week help you decide?",
       "sheet": "Would a one-page sheet for {{business}} be useful?",
@@ -216,6 +231,7 @@
         ],
         "offers": [
           "design",
+          "reviews",
           "social",
           "website"
         ]
@@ -246,6 +262,7 @@
         ],
         "offers": [
           "design",
+          "reviews",
           "social",
           "website"
         ]
@@ -276,6 +293,7 @@
           }
         ],
         "offers": [
+          "reviews",
           "social",
           "design",
           "website"
@@ -307,6 +325,7 @@
         ],
         "offers": [
           "website",
+          "reviews",
           "social",
           "design"
         ]
@@ -314,6 +333,8 @@
       "home": {
         "label": "home services",
         "categories": [
+          "home services",
+          "roofer",
           "plumb",
           "electric",
           "roof",
@@ -340,6 +361,7 @@
         ],
         "offers": [
           "website",
+          "reviews",
           "design",
           "social"
         ]
@@ -372,6 +394,7 @@
         ],
         "offers": [
           "design",
+          "reviews",
           "social",
           "website"
         ]
@@ -403,6 +426,7 @@
         ],
         "offers": [
           "website",
+          "reviews",
           "design",
           "social"
         ]
@@ -435,6 +459,7 @@
         ],
         "offers": [
           "website",
+          "reviews",
           "social",
           "design"
         ]
