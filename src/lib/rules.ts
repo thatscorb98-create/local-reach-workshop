@@ -82,8 +82,30 @@ export interface LearningConfig {
   outcomes: string[];
 }
 
+export interface ChannelsConfig {
+  order: Record<'call' | 'form' | 'email' | 'social', number>;
+  planLimit: number;
+}
+
+export interface MoneyModelConfig {
+  doorOffer: OfferId;
+  monthlyOffer: OfferId;
+  minMonths: number;
+  minMonthsWords: string;
+}
+
+export interface DemoSiteConfig {
+  url: string;
+  note: string;
+  categories: string[];
+  placeholder: boolean;
+}
+
 export interface RulesConfig {
   version: string;
+  channels: ChannelsConfig;
+  moneyModel: MoneyModelConfig;
+  demoSite: DemoSiteConfig;
   leadQuality: LeadQualityConfig;
   callSheet: CallSheetConfig;
   enrichment: EnrichmentConfig;
@@ -316,6 +338,17 @@ export function configIssues(): ConfigIssue[] {
   const personalAndBlocked = rulesConfig.emailTrust.personalDomains.filter((d) => rulesConfig.emailTrust.blockedDomains.includes(d));
   if (personalAndBlocked.length) {
     add('rules.emailTrust.personalDomains', personalAndBlocked, 'rules.emailTrust.blockedDomains', personalAndBlocked, 'One domain cannot be both personal and blocked.');
+  }
+  const channelOrder = rulesConfig.channels.order;
+  const rankValues = [channelOrder.call, channelOrder.form, channelOrder.email, channelOrder.social];
+  if (new Set(rankValues).size !== rankValues.length) {
+    add('rules.channels.order', channelOrder, 'rules.channels.order', 'unique scores', 'Every channel needs its own rank score.');
+  }
+  if (!(channelOrder.call > channelOrder.form && channelOrder.form > channelOrder.email && channelOrder.email > channelOrder.social)) {
+    add('rules.channels.order.call', channelOrder.call, 'rules.channels.order.social', channelOrder.social, 'Channels must rank call, form, email, social.');
+  }
+  if (rulesConfig.moneyModel.minMonths < 1) {
+    add('rules.moneyModel.minMonths', rulesConfig.moneyModel.minMonths, 'rules.moneyModel.minMonthsWords', rulesConfig.moneyModel.minMonthsWords, 'A monthly service needs at least one month minimum.');
   }
   if (!rulesConfig.sender.signatureAddress.trim()) {
     add('rules.sender.signatureAddress', rulesConfig.sender.signatureAddress, 'email.sender.address', emailJson.sender.address ?? '', 'The signature needs a postal address.');
