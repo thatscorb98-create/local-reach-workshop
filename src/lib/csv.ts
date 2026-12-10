@@ -106,11 +106,13 @@ export function leadsFromCsv(
       id: `csv-${slug(business)}`,
       business,
       category: get('category') || 'local business',
-      neighborhood: get('neighborhood') || 'Cleveland',
-      address: get('address') || 'Cleveland, OH',
+      neighborhood: get('neighborhood') || '',
+      address: get('address') || '',
       distanceMiles: num(get('distanceMiles'), 6),
       ...(get('phone') ? { phone: get('phone') } : {}),
-      ...(get('email') ? { email: get('email') } : {}),
+      ...(get('email')
+        ? { email: get('email'), emailStatus: 'unverified' as const, emailReason: 'Imported from a CSV. Check it before any send.' }
+        : {}),
       hoursListed: false,
       website: websiteUrl ? { status: 'ok', url: websiteUrl } : { status: 'none' },
       google: {

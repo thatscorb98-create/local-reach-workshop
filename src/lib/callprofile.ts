@@ -69,7 +69,7 @@ export function profileScript(lead: Lead): CallScript {
     },
     {
       q: 'Send me an email instead.',
-      a: lead.email ? `You already have my email at ${lead.email}. I will send the preview there and follow up once in four days.` : 'I do not have an email for you yet. Give me the best address and I will send the preview today.',
+      a: lead.emailStatus === 'verified' && lead.email ? `You already have my email at ${lead.email}. I will send the preview there and follow up once in four days.` : 'I do not have a verified email for you yet. Give me the best address and I will send the preview today.',
     },
   ];
 
@@ -107,8 +107,8 @@ export function leadBackground(lead: Lead, all: Lead[]): Background {
     .slice(0, 3);
   const oddities: string[] = [];
   if (lead.hoursListed !== true) oddities.push('No opening hours in the source.');
-  if (lead.email && genericInbox(lead.email)) oddities.push('Only a generic inbox, so expect a slow reply.');
-  if (!lead.email) oddities.push('No email found on the site.');
+  if (lead.emailStatus === 'verified' && lead.email && genericInbox(lead.email)) oddities.push('Only a generic inbox, so expect a slow reply.');
+  if (lead.emailStatus !== 'verified') oddities.push('No verified email on the site, so call or use the form.');
   if (typeof lead.google.photos === 'number' && lead.google.photos < 8) oddities.push(`Only ${lead.google.photos} photos on the listing.`);
   if (lead.website.status === 'none') oddities.push('No website at all.');
   if (lead.website.status === 'not_mobile') oddities.push('Website has no mobile viewport.');

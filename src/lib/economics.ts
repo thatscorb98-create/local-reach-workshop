@@ -1,5 +1,6 @@
 import { currencyForLead, rulesConfig } from './rules';
 import { scoreLead } from './scoring';
+import { hasVerifiedEmail } from './channels';
 import type { Lead, OfferDecision, ScoreResult } from './types';
 
 const e = rulesConfig.economics;
@@ -26,7 +27,7 @@ export function leadEconomics(lead: Lead, offer?: OfferDecision): Economics {
   const decision = offer ?? scoreLead(lead).bestOffer;
   const currency = currencyForLead(lead);
   const fx = e.currencyToUsd[currency] ?? 1;
-  const channel: Economics['channel'] = lead.email ? 'email' : lead.phone ? 'phone' : 'none';
+  const channel: Economics['channel'] = hasVerifiedEmail(lead) ? 'email' : lead.phone ? 'phone' : 'none';
   const pContact = channel === 'none' ? 0 : e.pContact[channel];
   const pReply = e.pReply[decision.id] ?? 0;
   const pClose = e.pClose[decision.id] ?? 0;
