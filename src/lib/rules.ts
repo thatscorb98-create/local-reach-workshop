@@ -101,9 +101,27 @@ export interface DemoSiteConfig {
   placeholder: boolean;
 }
 
+export type SearchProvider = 'ddg' | 'tavily' | 'bing';
+
+// The finder talks to one provider at a time, in this order, with a gap between
+// requests. No key is needed for ddg or bing; tavily runs only with a key.
+export interface SearchConfig {
+  order: SearchProvider[];
+  resultsPerPage: number;
+  delayMinMs: number;
+  delayMaxMs: number;
+  maxTries: number;
+  backoffMs: number;
+  timeoutMs: number;
+  userAgent: string;
+  hardStopOnBlock: boolean;
+  tavilyKeyEnv: string;
+}
+
 export interface RulesConfig {
   version: string;
   channels: ChannelsConfig;
+  search: SearchConfig;
   moneyModel: MoneyModelConfig;
   demoSite: DemoSiteConfig;
   leadQuality: LeadQualityConfig;
