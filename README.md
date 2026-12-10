@@ -1,10 +1,10 @@
 # Local Reach Workshop — daily lead desk
 
 A lead desk for Corbin Sullivan at Local Reach Workshop. It finds real local
-businesses worldwide with Tavily, enriches them from their own websites, scores
-them, ranks the day by expected profit, sends one checked email each through
-AgentMail, follows up once, runs a fixed 20-call sheet, and keeps a profile for
-every lead.
+businesses worldwide with DuckDuckGo (no key), Tavily when a key is set, or Bing,
+enriches them from their own websites, scores them, ranks the day by expected
+profit, sends one checked email each through AgentMail, follows up once, runs a
+fixed 20-call sheet, and keeps a profile for every lead.
 
 There is **no sample data**. If nothing is loaded the pages say "No leads loaded
 yet" and show how to load real leads. The app never falls back to invented rows.
@@ -16,7 +16,7 @@ yet" and show how to load real leads. The app never falls back to invented rows.
 | `npm install` | install dependencies |
 | `npm run dev` | site at http://localhost:3001 |
 | `npm run build` | typecheck, run the rule test, build `dist/` |
-| `npm run find:leads` | Tavily search → real-business filter → leads file / Supabase |
+| `npm run find:leads` | search provider layer (ddg → tavily → bing) → real-business filter → leads file / Supabase |
 | `npm run enrich` | read each lead's own website for email, phone, hours, site health |
 | `npm run send:batch` | warm-up-limited batch: top profit, strict check, delay, send log, follow-up |
 | `npm run daily` | find → enrich → send (the cron entry point) |
@@ -34,7 +34,7 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 
 | Variable | Used by | Purpose |
 | --- | --- | --- |
-| `TAVILY_API_KEY` | `find:leads` | web search |
+| `TAVILY_API_KEY` | `find:leads` | optional second search provider; ddg and bing need no key |
 | `AGENTMAIL_API_KEY` | sender | AgentMail API key |
 | `AGENTMAIL_INBOX_ID` | sender | inbox address AgentMail sends from |
 | `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME` / `MAIL_REPLY_TO` | sender | visible from and reply-to |
@@ -44,9 +44,9 @@ Copy `.env.example` to `.env`. Never commit `.env`.
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | browser build | read-only leads (`VITE_` prefix also works) |
 | `BATCH_LIMIT` / `BATCH_DELAY_SECONDS` | `send:batch` | optional overrides |
 
-No key is needed to build or open the site. Sending and finding need their own
-keys. Supabase is optional; without it the scripts use `public/data/leads.json`
-and `data/send-log.jsonl`.
+No key is needed to build, open the site, or find leads. Sending needs its own
+keys; Tavily is an optional second search provider. Supabase is optional;
+without it the scripts use `public/data/leads.json` and `data/send-log.jsonl`.
 
 ## 1. Find real leads
 
@@ -55,6 +55,16 @@ npm run find:leads
 npm run find:leads -- --dry-run     # show the day's searches, no network
 npm run find:leads -- --limit 12
 ```
+
+Search runs through a provider layer (`scripts/lib/search.ts`) in the order set
+in `config/rules.json` → `search`: `ddg` (DuckDuckGo HTML, then its lite page),
+`tavily` (only when `TAVILY_API_KEY` is set and valid), `bing`. No key is
+needed. Requests are serial, 1.5 to 2 seconds apart, with a normal browser
+User-Agent, 20 results a page and three tries. A provider that returns nothing
+or blocks us hands over to the next one, and a provider that blocks us gets no
+more requests that run. The run prints which provider found each query and keeps
+the provider on every source. If every provider fails the finder prints a plain
+message and writes nothing. Use `-- --provider ddg` to force one provider.
 
 Markets rotate by day from `config/leads.json`: United States (Ohio first, then
 the rest), Canada, United Kingdom, Ireland, Australia and New Zealand. Three
@@ -69,6 +79,8 @@ A result becomes a lead only when it is clearly one business:
 - the business is not a national chain or a franchise with more than five
   locations;
 - the URL is not a directory or aggregator host, and the page is not lead-gen;
+- the result names its market city in the title, URL or snippet, so a page from
+  another city cannot land in this one;
 - it has its own domain, its own listing page, or a phone.
 
 Every lead keeps its source URLs and `fetchedAt`. Unknown fields stay empty. No
@@ -110,17 +122,16 @@ For each lead with its own site, the enricher:
   nothing and no domain is fetched twice in a day.
 
 Channels rank call 100 → form 90 → email 80 → social 60 (in
-`config/rules.json`). The best one shows on the card and the profile, and the
-day's plan fills each lead's best channel and prints counts ("4 form, 3 call,
-2 email"). The profile has a short form message to copy, links to the form and
-social page, and a manual send log. Nothing is submitted automatically.
+`config/rules.json`). The best one shows on the card and the profile. The day's
+plan gives each lead the best channel it has, stops calls at the fixed sheet
+(20), and lets a lead spill to its next channel. The email queue is exactly the
+plan's email rows, so the plan counts are the batch counts. The profile has a
+short form message to copy, links to the form and social page, and a manual send
+log. Nothing is submitted automatically.
 
 When a lead has no email, no form and a site that was read, the copy says: "I
 could not find an email address on your site. That is one of the things I fix."
 The line never appears for a lead that has an address on the page.
-
-Site health sets the existing website signal: page does not load → broken, no
-mobile viewport → not mobile, old copyright or dated markup → outdated.
 
 ## 3. Send
 
@@ -134,7 +145,15 @@ npm run send:batch -- --dry-run
 
 Each run takes the top leads by expected profit, checks every draft with the
 strict check, sends one at a time with a delay, and writes the send log. A send
-marks a lead contacted only when the provider returned success.
+marks a lead contacted only when the provider returned success. A dry run prints
+the plan and every queued email in full: to, subject and body.
+
+A draft needs one factual observation from the lead's own stored facts, in this
+order: no website found, no email on the site, not https, an old copyright year
+(with the year), no mobile viewport, no contact form where the site lists a
+phone, a page that failed (with its status), unanswered Google reviews. A lead
+with none of these is held, and the hold names every check that found nothing.
+The lead card shows which observation will be used.
 
 Follow-ups: one, 4 days after the first email with no reply. Never a third email.
 Replied, bounced, opted-out and do-not-contact leads never enter a batch.
@@ -221,14 +240,13 @@ RLS is on everywhere; the anon key has SELECT only. No key is committed.
 
 ## 8. One place for the rules
 
-- `config/rules.json`: lead quality, channel order, money model, demo site, call
-  sheet, enrichment, economics, markets, learning, sender limits.
+- `config/rules.json`: lead quality, search providers and limits, call sheet,
+  enrichment, economics, markets, learning, sender limits.
 - `config/limits.json`: daily caps and the warm-up ramp.
 - `config/leads.json`: markets, cities, categories, search phrases, directory hosts.
 - `config/scoring.json`: score weights, bands, thresholds.
 - `config/offers.json`: offers, prices in six currencies, floor percentage.
-- `config/email.json`: sender, opt-out, templates, reply lines, strict check,
-  follow-up wait.
+- `config/email.json`: sender, opt-out, templates, strict check, follow-up wait.
 
 The app validates the config on start. If two values conflict, it stops and
 prints both settings (name and value) instead of guessing. The same check runs
@@ -248,17 +266,17 @@ draft must contain the local price label or the strict check holds it.
 
 `daily` is find → enrich → send. The batch is safe to run twice: a lead that was
 just emailed is not eligible again until the follow-up date, and never after two
-emails. Run `npm run summary` after the daily batch to see the day's numbers.
+emails.
 
 ## 10. Pages
 
 | Page | What it does |
 | --- | --- |
-| **Today** | Channel plan with counts, profit-ranked day, warm-up stage, expected profit, revenue, cost, profit per lead, "What changed and why". |
-| **Leads** | Search, filters, CSV import, score, outreach state, source links, best channel, full profile. |
+| **Today** | Profit-ranked day, warm-up stage, expected profit, revenue, cost, profit per lead, "What changed and why". |
+| **Leads** | Search, filters, CSV import, score, outreach state, source links, full profile. |
 | **Emails** | Warm-up stage, drafts and due follow-ups, held list, cost and profit per lead, send controls. |
 | **Calls** | The fixed 20, ticks, swaps log, queue link, full script per lead. |
-| **Lead profile** | Facts with sources, ranked channels, form message and manual log, replies with drafts, background, score, ranked offers, script, email history, call log, preview. |
+| **Lead profile** | Facts with sources, background, score, ranked offers, script, email history, call log, preview. |
 | **Scoring** | Every weight, presets, live ranking preview, export. |
 | **How it works** | The score, offer rules, email check and data rules. |
 
@@ -283,15 +301,14 @@ source reads 0 and the notes say which source is missing. No number is guessed.
 ## 12. Cold-mail rules
 
 - One email per business, two at most, second only after four days with no reply.
-- Only a verified address is emailed. No address is guessed; no `info@` is made up.
 - Say something true from the listing or the page.
 - Name one price, in the local currency. No hype, no deadlines.
 - One ask: a short call.
 - Keep the opt-out line exact. A stop request means do not contact, forever.
-- US commercial email asks for a physical postal address. The signature has one:
-  1223 Argonne Rd, South Euclid, OH 44121.
+- US commercial email asks for a physical postal address. Add yours to the
+  signature in `config/email.json` before real sending.
 
 ## Not included
 
 No sign-in, payments, analytics or tracking. No email is sent by a build, page
-load or test. No contact form is submitted automatically.
+load or test.
