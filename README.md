@@ -74,6 +74,11 @@ phone, email, rating or review count is ever invented. Dedupe is hard on name +
 city, own domain and phone. Re-running merges facts and never touches outreach
 state.
 
+News and launch titles ("… opens", "… launches", "now open") are not leads.
+The named business and the article URL go to `data/signals.json`, and the next
+run searches that name. A title that is only a category plus a place ("Car Repair
+Adelaide") is rejected.
+
 ## 2. Enrich contacts for free
 
 ```bash
@@ -85,14 +90,26 @@ For each lead with its own site, the enricher:
 
 - checks `robots.txt`, then fetches `/`, `/contact` and `/about` (10 second
   timeout, plain fetch, no browser);
-- reads email addresses, phone numbers, address, opening hours, mobile viewport,
-  HTTPS, a contact form and the copyright year;
+- reads the contact form (URL and field names), the Facebook or Instagram link,
+  phone numbers, address, opening hours, mobile viewport, HTTPS and the copyright
+  year;
+- reads an email only from the business's own page, including obfuscated text
+  (`name [at] domain`) and Cloudflare-protected addresses;
+- verifies every email: the domain must match the site, contain the business
+  name, or be a personal mailbox printed on that site. Directory, booking,
+  review, web-builder and known bad domains are rejected. The lead stores the
+  status, the reason and the source page. Unverified addresses stay for review
+  and never enter a send queue;
 - records every page with URL, status and fetch time, so the profile shows where
   each fact came from;
-- writes only what the page shows. If no email is found, the lead is marked
-  "no email found";
+- writes only what the page shows. If no verified email is found, the lead says
+  "no email, call instead";
 - caches each domain in `data/enrich-cache.json` for 24 hours, so a re-run costs
   nothing and no domain is fetched twice in a day.
+
+Channels rank call → email → form → social. The best one shows on the card and
+the profile. The profile has a short form message to copy, links to the form and
+social page, and a manual send log. Nothing is submitted automatically.
 
 Site health sets the existing website signal: page does not load → broken, no
 mobile viewport → not mobile, old copyright or dated markup → outdated.
@@ -116,8 +133,16 @@ Replied, bounced, opted-out and do-not-contact leads never enter a batch.
 
 Warm-up (`config/limits.json`): 5 sends a day for 3 days, +5 every 3 days up to
 50. A bounce or complaint drops the step by 10 and pauses for 3 days. Once warm,
-a weekday keeps at least 10 sends. The Emails page shows the current stage.
-Set `warmup.startDate` to the first real sending day.
+a weekday keeps at least 10 sends. The Emails page shows the current stage, and
+the start date is set to 2026-12-10.
+
+Only a lead with a **verified** email enters the sender. When fewer verified
+addresses exist than the day allows, it sends what it has and shows the
+shortfall. The bar does not drop.
+
+The signature includes the postal address from `config/rules.json`:
+Corbin Sullivan, Local Reach Workshop, thatscorb98@gmail.com, 1223 Argonne Rd,
+South Euclid, OH 44121.
 
 ## 4. The fixed call sheet
 
@@ -167,18 +192,20 @@ logged with before/after numbers. The Today page shows the panel
 ## 7. Supabase (24/7 data)
 
 1. Run `supabase/schema.sql` in the Supabase SQL editor. Run it again after an
-   upgrade: the stage 3 columns are added with `if not exists`.
+   upgrade: the stage 4 columns and the `signals` table are added with
+   `if not exists`.
 2. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the scripts, and
    `SUPABASE_ANON_KEY` for the build.
 3. Build and deploy. The site reads `leads` with the anon key.
 
-Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`, `events`.
-RLS is on everywhere; the anon key has SELECT only. No key is committed.
+Tables: `leads`, `emails`, `calls`, `customers`, `invoices`, `expenses`, `events`,
+`signals`. RLS is on everywhere; the anon key has SELECT only. No key is
+committed.
 
 ## 8. One place for the rules
 
 - `config/rules.json`: lead quality, call sheet, enrichment, economics, markets,
-  learning, sender limits.
+  learning, sender, email trust (directory and personal-mailbox lists).
 - `config/limits.json`: daily caps and the warm-up ramp.
 - `config/leads.json`: markets, cities, categories, search phrases, directory hosts.
 - `config/scoring.json`: score weights, bands, thresholds.
@@ -210,10 +237,10 @@ emails.
 | Page | What it does |
 | --- | --- |
 | **Today** | Profit-ranked day, warm-up stage, expected profit, revenue, cost, profit per lead, "What changed and why". |
-| **Leads** | Search, filters, CSV import, score, outreach state, source links, full profile. |
-| **Emails** | Warm-up stage, drafts and due follow-ups, held list, cost and profit per lead, send controls. |
+| **Leads** | Search, filters, CSV import, score, outreach state, source links, best channel, full profile. |
+| **Emails** | Warm-up stage, drafts and due follow-ups, held list, shortfall, cost and profit per lead, send controls. |
 | **Calls** | The fixed 20, ticks, swaps log, queue link, full script per lead. |
-| **Lead profile** | Facts with sources, background, score, ranked offers, script, email history, call log, preview. |
+| **Lead profile** | Facts with sources, ranked channels, form message and manual log, background, score, ranked offers, script, email history, call log, preview. |
 | **Scoring** | Every weight, presets, live ranking preview, export. |
 | **How it works** | The score, offer rules, email check and data rules. |
 
@@ -223,14 +250,15 @@ and a ready client message.
 ## 11. Cold-mail rules
 
 - One email per business, two at most, second only after four days with no reply.
+- Only a verified address is emailed. No address is guessed; no `info@` is made up.
 - Say something true from the listing or the page.
 - Name one price, in the local currency. No hype, no deadlines.
 - One ask: a short call.
 - Keep the opt-out line exact. A stop request means do not contact, forever.
-- US commercial email asks for a physical postal address. Add yours to the
-  signature in `config/email.json` before real sending.
+- US commercial email asks for a physical postal address. The signature has one:
+  1223 Argonne Rd, South Euclid, OH 44121.
 
 ## Not included
 
 No sign-in, payments, analytics or tracking. No email is sent by a build, page
-load or test.
+load or test. No contact form is submitted automatically.
