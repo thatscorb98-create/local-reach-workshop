@@ -4,6 +4,7 @@
 //
 // Stage 11 turns the single observation into a menu, strongest first, so two
 // emails to the same trade group in the same week can say different true things.
+// Stage 13: a failed check is unknown, never a fault.
 import type { Lead, PageFetch } from './types';
 import { noEmailHook } from './channels';
 
@@ -35,9 +36,20 @@ const PAGE_NAME: Record<PageFetch['kind'], string> = {
   listing: 'listing page',
 };
 
+// Only a check that completed and proved the fault may count. A 403, a 429, a
+// 5xx, a timeout, a TLS error or a blocked request means unknown, not broken.
+export function provenSiteFault(lead: Lead): PageFetch | null {
+  const pages = lead.pages?.length ? lead.pages : lead.enrichment?.pages ?? [];
+  return pages.find((p) => p.kind === 'site' && (p.status === 404 || p.status === 410)) ?? null;
+}
+
+export function siteBrokenKnown(lead: Lead): boolean {
+  return Boolean(provenSiteFault(lead));
+}
+
 function failedPage(lead: Lead): PageFetch | null {
   const pages = lead.pages?.length ? lead.pages : lead.enrichment?.pages ?? [];
-  const failed = pages.filter((p) => !p.ok);
+  const failed = pages.filter((p) => !p.ok && (p.status === 404 || p.status === 410));
   if (!failed.length) return null;
   const rank = (p: PageFetch) => (p.kind === 'contact' ? 0 : p.kind === 'site' ? 1 : 2);
   return failed.sort((a, b) => rank(a) - rank(b))[0];
@@ -120,7 +132,7 @@ export function observationMenu(lead: Lead, manyUnanswered = 3): Observation[] {
     });
   }
 
-  if (lead.website.status === 'broken') {
+  if (lead.website.status === 'broken' && siteBrokenKnown(lead)) {
     out.push({ id: 'page-failed', label: 'Site does not load', text: `The website link I found for ${lead.business} does not load.` });
   }
 
