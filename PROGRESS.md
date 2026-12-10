@@ -1,8 +1,44 @@
 # Progress
 
-Updated: stage 8, 2026-12-10.
+Updated: stage 9, 2026-12-10.
 
-## Stage 8 (this round)
+## Stage 9 (this round)
+
+- **A real dashboard, not cards of numbers.** The phone home at `#/app/today` is
+  a deep near-black page with a soft blue-violet nebula behind the top, a faint
+  fine grid and very low contrast stars that never move. Panels are translucent
+  and blurred with a 1 px light top edge, 20 to 24 px radius and a real depth
+  shadow. One cool accent family (blue to violet) plus one warm accent for
+  money. Numbers use tabular digits.
+- **Three KPI tiles.** Money won this week (`lrw_deals`, stage won), emails this
+  week (`lrw_emails`) and replies (`lrw_replies`), each with the change against
+  the week before as an arrow plus a number, so the change never relies on
+  colour alone.
+- **A 14 day chart.** Emails sent per day as a smooth area chart with a soft
+  fill, a thin baseline, a dot on the last point and the value on tap. Drawn as
+  inline SVG; there is no chart library.
+- **A funnel.** Leads, contacted, calls, quoted, won, as bars whose widths are
+  the real counts and the count at the end of each bar.
+- **A money panel.** Won against quoted for the last four weeks as two thin bars
+  per week, and the win rate as one number (won deals out of closed deals). When
+  no deal exists in the four weeks the panel says so.
+- **A call sheet panel.** The top three rows by score from the same 20 lead call
+  sheet, with the business, the score and the reason; each row opens the lead
+  page.
+- **Motion once.** Panels fade and rise with a short stagger, the chart line
+  draws in, the bars grow in, and the KPI numbers count up once. A phone with
+  prefers-reduced-motion gets the final state with no animation.
+- **The command box stays** where it was and now uses the same glass style.
+- **One skin for every page.** `src/dash/theme.css` restyles the header, the tab
+  bar, the buttons, inputs, banners and cards on the calls, replies, money and
+  lead pages too. Routes, the command box behaviour, the `lrw_` table names,
+  prices, scoring, the finder and the sender are unchanged.
+- Live checks at 380 px as the owner: Today and Calls screenshots, a chart tap,
+  a command through the box, reduced motion, page weight 136 KB, first paint
+  0.96 s on this test machine, and 60 fps during a 2.5 second scroll with no
+  frame over 20 ms.
+
+## Stage 8
 
 - **One command box.** The phone dashboard carries one text box, fixed above the
   tab bar, on every `#/app` page. The owner types plain English, presses Enter,
@@ -30,7 +66,7 @@ Updated: stage 8, 2026-12-10.
   added to the JSON runs with no code change, and checks the name search and the
   ambiguity answer.
 
-## Stage 7 (this round)
+## Stage 7
 
 - **United States only.** The search markets are one market, the United States:
   Ohio first (Cleveland and the cities around it), then the Great Lakes states,
@@ -112,6 +148,10 @@ Full detail lives in `PROGRESS-ARCHIVE.md` (stages 6, 5 and 4) and
   about another offer needs the price corrected by hand before sending.
 - Form, social and call sends live in the browser log until the lines are pasted
   into `data/manual-sends.jsonl`; the lead profile copies them.
+- The dashboard shows real zeros: no deal is logged, so money and win rate read
+  $0 and 0%, and the money chart has no bars. That is the data, not the design.
+- The win rate counts won deals out of won plus lost deals, so it stays 0% until
+  a deal is marked won or lost.
 
 ## Next
 
