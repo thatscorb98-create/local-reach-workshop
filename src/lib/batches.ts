@@ -1,11 +1,10 @@
 import type { ChannelPlan, EmailCheck, EmailDraft, EmailKind, Lead } from './types';
 import { emailConfig, scoreLead, scoringConfig } from './scoring';
 import { buildDraft, buildFollowUpDraft, checkEmail } from './emails';
-import { dailyPlan, hasVerifiedEmail } from './channels';
+import { dailyPlan, demoUrlFor, hasVerifiedEmail } from './channels';
 import { rulesConfig } from './rules';
-import { holdReason } from './observation';
 import { FIXTURE_REFUSAL, isFixtureLead } from './fixtures';
-import { recentUses, varietyConflict, varietyIssues } from './variety';
+import { noDraftReason, recentUses, tradeGroupFor, varietyConflict, varietyIssues } from './variety';
 
 export interface EmailRow {
   lead: Lead;
@@ -50,6 +49,7 @@ export function emailEligibility(lead: Lead, now = new Date()): string | null {
   if (lead.doNotContact || lead.status === 'opted_out') return 'Do not contact';
   if (lead.status === 'replied') return 'Replied — no more email';
   if (lead.status === 'bounced') return 'Bounced';
+  if (!tradeGroupFor(lead)) return 'No trade group for this category — no demo and no email';
   if (!lead.email?.trim()) return 'No email — call or use the form instead';
   if (!hasVerifiedEmail(lead)) return 'Email not verified — kept out of the sending pool';
   const sends = sendsFor(lead);
@@ -119,7 +119,7 @@ export function emailRows(leads: Lead[], sent: { leadId: string; date: string; a
         : buildFollowUpDraft(lead, offer, emailConfig, scoringConfig.thresholds.manyUnanswered);
     const sentAt = [...sent].reverse().find((s) => s.leadId === lead.id)?.at;
     if (!draft) {
-      return { lead, kind, draft: null, check: heldFor(holdReason(lead)), sentAt };
+      return { lead, kind, draft: null, check: heldFor(noDraftReason(lead)), sentAt };
     }
     let check = checkEmail(draft, lead, offer, emailConfig);
     if (draft.variety) {
@@ -163,7 +163,7 @@ export function callScript(lead: Lead): string {
   const { bestOffer } = scoreLead(lead);
   const siteLine: Record<string, string> = {
     none: 'there is no website for you online that I could find',
-    broken: 'the website link on your listing does not load',
+    broken: 'the website link on your listing returns 404',
     outdated: 'your website looks out of date next to other local sites',
     not_mobile: 'your website is hard to use on a phone',
     ok: 'your website is in good shape',
@@ -179,6 +179,9 @@ export function callScript(lead: Lead): string {
     lines.push(`Your listing shows ${rating} from ${reviews}${unanswered}.`);
   }
   lines.push(`I help local shops with ${bestOffer.label.toLowerCase()} work — ${bestOffer.priceLabel} ${bestOffer.priceNote}.`);
+  // The demo of this lead's own trade group only. Never another group's.
+  const demo = demoUrlFor(lead);
+  if (demo) lines.push(`If they ask for proof, I can send a sample I built for another local business: ${demo}`);
   lines.push(`I can put together a preview for ${lead.business} and send it today, no charge and no commitment. Would that be useful?`);
   lines.push('If they ask about time: the preview takes a day, the full work about a week.');
   lines.push("If they say not now: no problem, I'll send the preview by email and you can look when it suits.");
