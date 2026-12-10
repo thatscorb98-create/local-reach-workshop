@@ -51,6 +51,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // The dashboard reads the lrw_ tables on its own. The old lead source is
+    // for the preview pages only, so a desk page never calls it.
+    if (currentPath().startsWith('/app')) return;
     let cancelled = false;
     setLoad({ loadStatus: 'loading', loadError: undefined });
     loadRemoteLeads()
