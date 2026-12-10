@@ -1,0 +1,150 @@
+{
+  "version": "1.0.0",
+  "base": { "label": "Cleveland — Ohio City", "zip": "44113" },
+  "maxMiles": 25,
+  "weights": {
+    "website": 22,
+    "google": 18,
+    "unanswered": 16,
+    "social": 14,
+    "contact": 12,
+    "offerFit": 12,
+    "distance": 6
+  },
+  "presets": [
+    {
+      "id": "balanced",
+      "label": "Balanced",
+      "description": "The default mix. Good for a normal day of mixed offers.",
+      "weights": {
+        "website": 22,
+        "google": 18,
+        "unanswered": 16,
+        "social": 14,
+        "contact": 12,
+        "offerFit": 12,
+        "distance": 6
+      }
+    },
+    {
+      "id": "websites",
+      "label": "Websites first",
+      "description": "Most points go to a missing or broken site. Use it on a week when you want website builds.",
+      "weights": {
+        "website": 38,
+        "google": 14,
+        "unanswered": 10,
+        "social": 10,
+        "contact": 10,
+        "offerFit": 12,
+        "distance": 6
+      }
+    },
+    {
+      "id": "reviews",
+      "label": "Reviews first",
+      "description": "Most points go to unanswered reviews. Use it when you want to sell review reply work.",
+      "weights": {
+        "website": 14,
+        "google": 18,
+        "unanswered": 32,
+        "social": 10,
+        "contact": 10,
+        "offerFit": 10,
+        "distance": 6
+      }
+    }
+  ],
+  "signals": {
+    "website": {
+      "label": "Website gap",
+      "short": "Website",
+      "definition": "How much the business needs a working, phone-friendly website.",
+      "scale": [
+        { "when": "No website found", "value": 1.0 },
+        { "when": "Website link is broken", "value": 1.0 },
+        { "when": "Site looks outdated", "value": 0.7 },
+        { "when": "Site does not work on a phone", "value": 0.55 },
+        { "when": "Site looks current", "value": 0.0 }
+      ]
+    },
+    "google": {
+      "label": "Google presence",
+      "short": "Google",
+      "definition": "Low reviews for the category, low rating, unverified listing and few photos. The value is the average of the four parts.",
+      "scale": [
+        { "when": "Fewer reviews than the category median", "value": "1 − reviews ÷ median" },
+        { "when": "Rating under 4.0", "value": "(4.0 − rating) ÷ 1.0" },
+        { "when": "Listing not verified", "value": 1.0 },
+        { "when": "Fewer than 8 photos", "value": "1 − photos ÷ 8" }
+      ]
+    },
+    "unanswered": {
+      "label": "Unanswered reviews",
+      "short": "Replies",
+      "definition": "Share of Google reviews with no owner reply. Three or more unanswered reviews is the rule for the review reply offer.",
+      "scale": [
+        { "when": "All reviews answered", "value": 0.0 },
+        { "when": "Half answered", "value": 0.5 },
+        { "when": "None answered", "value": 1.0 }
+      ]
+    },
+    "social": {
+      "label": "Social dormancy",
+      "short": "Social",
+      "definition": "No profiles, or a last post past 30, 60 or 90 days.",
+      "scale": [
+        { "when": "No profiles found", "value": 1.0 },
+        { "when": "Last post 90+ days ago", "value": 0.9 },
+        { "when": "Last post 60+ days ago", "value": 0.65 },
+        { "when": "Last post 30+ days ago", "value": 0.4 },
+        { "when": "Posted in the last 30 days", "value": 0.0 }
+      ]
+    },
+    "contact": {
+      "label": "Contact quality",
+      "short": "Contact",
+      "definition": "Can you reach a decision maker? Missing email, phone or hours, or only a generic inbox, loses points.",
+      "scale": [
+        { "when": "No email", "value": "−0.30" },
+        { "when": "No phone", "value": "−0.30" },
+        { "when": "No hours listed", "value": "−0.20" },
+        { "when": "Only a generic inbox (info@, hello@…)", "value": "−0.20" }
+      ]
+    },
+    "offerFit": {
+      "label": "Offer fit",
+      "short": "Fit",
+      "definition": "How well the best offer fits the gaps and how easy the business is to reach. Website 0.90, reviews 0.85, social 0.80, design 0.75, plus 0.15 for an email and 0.05 for a phone.",
+      "scale": [
+        { "when": "Best offer has a clear gap and email and phone are on file", "value": 1.0 },
+        { "when": "Gap is clear but there is no email", "value": 0.8 }
+      ]
+    },
+    "distance": {
+      "label": "Distance",
+      "short": "Miles",
+      "definition": "Miles from the Cleveland base. Closer is better. 0 miles is 1.0, 25 miles or more is 0.",
+      "scale": [
+        { "when": "0 miles", "value": 1.0 },
+        { "when": "12.5 miles", "value": 0.5 },
+        { "when": "25+ miles", "value": 0.0 }
+      ]
+    }
+  },
+  "thresholds": {
+    "lowRating": 4.0,
+    "fewPhotos": 8,
+    "lowReviewRatio": 0.5,
+    "manyUnanswered": 3,
+    "dormantDays": [30, 60, 90],
+    "genericInboxPrefixes": ["info", "contact", "hello", "admin", "sales", "office", "support", "team"]
+  },
+  "bands": [
+    { "id": "hot", "label": "Hot", "min": 80, "max": 100 },
+    { "id": "warm", "label": "Warm", "min": 65, "max": 79 },
+    { "id": "cool", "label": "Cool", "min": 50, "max": 64 },
+    { "id": "low", "label": "Low", "min": 0, "max": 49 }
+  ],
+  "offerRulesNote": "Rules run in this order: website, reviews, social, design. The first rule that matches wins."
+}

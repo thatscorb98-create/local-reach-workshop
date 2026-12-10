@@ -1,0 +1,94 @@
+{
+  "offers": [
+    {
+      "id": "website",
+      "label": "Website",
+      "price": 349,
+      "priceLabel": "$349",
+      "priceNote": "one time",
+      "pitch": "A one-page site that shows your hours, your services and a call button, and reads well on a phone.",
+      "deliverable": "One-page website preview",
+      "form": {
+        "detail1Label": "What should the page say first?",
+        "detail1Placeholder": "e.g. Fresh bread every morning, 7am",
+        "detail2Label": "Main call to action",
+        "detail2Placeholder": "e.g. Call to order a loaf"
+      }
+    },
+    {
+      "id": "reviews",
+      "label": "Review replies",
+      "price": 99,
+      "priceLabel": "$99",
+      "priceNote": "one time for a full pass",
+      "pitch": "A full pass of owner replies on your Google reviews, written in your voice.",
+      "deliverable": "Sample Google review replies",
+      "form": {
+        "detail1Label": "Tone you want",
+        "detail1Placeholder": "e.g. warm and short",
+        "detail2Label": "Anything you never want said",
+        "detail2Placeholder": "e.g. no discounts offered in replies"
+      }
+    },
+    {
+      "id": "social",
+      "label": "Social media",
+      "price": 199,
+      "priceLabel": "$199",
+      "priceNote": "per month",
+      "pitch": "Two posts a week, photos from your work, and replies to comments.",
+      "deliverable": "One-page social plan",
+      "form": {
+        "detail1Label": "What do you want more of?",
+        "detail1Placeholder": "e.g. weekday lunch orders",
+        "detail2Label": "Photos or video you can share",
+        "detail2Placeholder": "e.g. phone photos of the kitchen"
+      }
+    },
+    {
+      "id": "design",
+      "label": "Design",
+      "price": 149,
+      "priceLabel": "$149",
+      "priceNote": "starting price",
+      "pitch": "A simple logo, colour set, sign layout and post templates that match.",
+      "deliverable": "Design and branding sheet",
+      "form": {
+        "detail1Label": "What the brand should feel like",
+        "detail1Placeholder": "e.g. friendly, old-school hardware",
+        "detail2Label": "Where the design goes first",
+        "detail2Placeholder": "e.g. window sign and menu board"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "offer": "website",
+      "when": "No website, or the website link is broken",
+      "test": "website.status is none or broken",
+      "reason": "No working website. A one-page site is the fastest fix."
+    },
+    {
+      "offer": "reviews",
+      "when": "Three or more Google reviews have no owner reply",
+      "test": "google.unansweredReviews >= 3",
+      "reason": "Three or more reviews sit without a reply. A full reply pass is an easy first win."
+    },
+    {
+      "offer": "social",
+      "when": "No social profiles, or the last post is past 90 days",
+      "test": "social.platforms is empty or social.lastPostDays > 90",
+      "reason": "The social accounts are dormant. Monthly posting starts the habit again."
+    },
+    {
+      "offer": "design",
+      "when": "No logo, or very few photos",
+      "test": "branding.logo is false or branding.photos < 8",
+      "reason": "Branding and photos are thin. A design sheet gives the business a clean look."
+    }
+  ],
+  "fallback": {
+    "offer": "design",
+    "reason": "No strong gap in the site, reviews or social. A design refresh is the safest start."
+  }
+}
