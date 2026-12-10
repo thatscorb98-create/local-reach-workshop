@@ -25,6 +25,7 @@ public/data/leads.json  or  Supabase public.leads
         ▼
 src/lib/scoring.ts     score, best offer, local price and floor
 src/lib/economics.ts   expected profit, cost per lead
+src/lib/channels.ts    email trust, channel order, day plan
 src/lib/callsheet.ts   fixed 20, fills, swaps, ticks, queue
 src/lib/warmup.ts      5 → 50 ramp, bounce hold, weekday floor
         │
@@ -39,10 +40,13 @@ data/send-log.jsonl + Supabase public.emails (tokens, cost, offer, styles)
 lead: contactedAt, lastSentAt, followUps
         │
         ▼
-scripts/sync-inbox.mjs  replies / bounces / opt-outs
+scripts/sync-inbox.ts  reply + flags + draft, bounces, opt-outs (sends nothing)
         │
         ▼
 scripts/learn.ts  buckets → 30 sends → promote winner → config/experiments.json
+
+scripts/report.ts  leads + send log + manual log + customers → reports/weekly.md
+scripts/nightly-summary.ts  the same numbers for one day
 ```
 
 ## One rule engine, two callers
@@ -57,22 +61,22 @@ quality filter, so the scheduler and the site cannot disagree.
 
 | File | Holds |
 | --- | --- |
-| `config/rules.json` | lead-quality patterns and chain list, call sheet, enrichment, economics, market rotation + denylist, learning, sender limits |
+| `config/rules.json` | lead-quality patterns and chain list, channel order, money model, demo site, call sheet, enrichment, economics, market rotation + denylist, learning, sender limits |
 | `config/limits.json` | warm-up ramp, daily caps |
 | `config/leads.json` | markets (country, currency, cities), categories, search phrases, directory hosts |
 | `config/scoring.json` | weights, presets, scales, bands, thresholds |
 | `config/offers.json` | offers, prices for USD/CAD/GBP/EUR/AUD/NZD, floor share, rule order |
-| `config/email.json` | sender, opt-out, templates, strict check, follow-up wait |
+| `config/email.json` | sender, opt-out, templates, reply lines, strict check, follow-up wait |
 | `config/experiments.json` | active winners and the learning log |
 
 `src/lib/rules.ts` exports the typed configs, pricing helpers and
 `configIssues()`. It checks pairs such as the hot band vs the call-sheet
 threshold, warm band vs fallback threshold, sheet size vs daily call batch, the
 two daily email caps, the two follow-up waits, the warm-up top vs the daily cap,
-market codes vs the denylist, and a price + symbol for every currency. A
-conflict throws `ConfigConflictError` with both settings; the app shows a stop
-page with both names and values. `assertConfig()` runs at the start of every
-script. `scripts/rules-test.ts` runs in the build.
+market codes vs the denylist, a price + symbol for every currency, the channel
+order and the monthly minimum. A conflict throws `ConfigConflictError` with both
+settings; the app shows a stop page with both names and values. `assertConfig()`
+runs at the start of every script. `scripts/rules-test.ts` runs in the build.
 
 ## Where the keys live
 
@@ -91,9 +95,9 @@ keys on the server.
 ## Storage
 
 - Browser: `localStorage` key `lrw.state.v2` — leads, weights, notes, builds,
-  send records, call ticks, call log, daily sheets (slots + events).
+  send records, call ticks, call log, form log, daily sheets (slots + events).
 - Local mode: `public/data/leads.json`, `data/send-log.jsonl`,
-  `data/enrich-cache.json`.
+  `data/manual-sends.jsonl`, `data/enrich-cache.json`, `reports/weekly.md`.
 - Supabase mode: `leads` and `emails` for scripts; the site reads `leads` with
   the anon key. Notes, previews and the sheet log remain local.
 
@@ -117,7 +121,7 @@ new ──first sent──► contacted (sends=1)
                     follow-up sent (sends=2, stop forever)
 any state ──reply──► replied (stop)
 any state ──bounce──► bounced (stop)
-any state ──opt-out / do-not-contact──► opted_out (stop)
+any state ──stop / do-not-contact──► opted_out (stop)
 ```
 
 ## Files
@@ -127,6 +131,9 @@ src/lib/rules.ts         typed config, pricing, conflict validator
 src/lib/markets.ts       day plan: 3 markets, rotating cities and categories
 src/lib/scoring.ts       score, best offer, ranked offers, local price
 src/lib/economics.ts     expected profit, cost per lead
+src/lib/channels.ts      email trust, channel order (call/form/email/social), day plan
+src/lib/replies.ts       reply flags (price, call) and a short draft answer
+src/lib/report.ts        weekly table and markdown for reports/weekly.md
 src/lib/callsheet.ts     fixed sheet, fills, swaps, ticks, queue
 src/lib/callprofile.ts   profile script, background, objections
 src/lib/warmup.ts        ramp, bounce hold, weekday floor
@@ -136,7 +143,10 @@ scripts/lib/enrich.ts       robots check, plain fetch, HTML extraction
 scripts/find-leads.ts       search -> filter -> merge -> save
 scripts/enrich-leads.ts     site fetch -> facts -> pages -> cache
 scripts/run-batch.ts        cron sender
+scripts/sync-inbox.ts       replies -> flags -> draft, bounces, opt-outs
+scripts/report.ts           weekly table -> reports/weekly.md
+scripts/nightly-summary.ts  one day, same numbers
 scripts/learn.ts            weekly learner
 scripts/rules-test.ts       one lead through every rule (build gate)
-supabase/schema.sql         tables, RLS, anon SELECT, stage 3 columns
+supabase/schema.sql         tables, RLS, anon SELECT, stage 4 columns
 ```
