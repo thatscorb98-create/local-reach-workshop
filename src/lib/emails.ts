@@ -1,6 +1,6 @@
 import type { EmailCheck, EmailConfig, EmailDraft, EmailTemplate, Lead, OfferDecision } from './types';
 import { offerDef } from './scoring';
-import { currencyForLead, priceFor, priceLabelFor } from './rules';
+import { priceFor, priceLabelFor } from './rules';
 import { demoSentence, monthlySentence, noEmailHook } from './channels';
 import { observationDetail, observationFor } from './observation';
 
@@ -184,7 +184,9 @@ function firstLines(body: string, n: number): string {
 }
 
 function priceLabelsIn(body: string): string[] {
-  return body.match(/[$£€]\s?[\d,]+|(?:CA|A|NZ)\$\s?[\d,]+/g)?.map((s) => s.replace(/\s/g, '')) ?? [];
+  // A price is a symbol and its number. A letter or a comma after the number
+  // ("It is $349, one time.") is punctuation, not part of the price.
+  return body.match(/[$£€]\s?\d[\d,]*|(?:CA|A|NZ)\$\s?\d[\d,]*/g)?.map((s) => s.replace(/\s/g, '').replace(/,+$/, '')) ?? [];
 }
 
 export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecision, cfg: EmailConfig): EmailCheck {
@@ -209,7 +211,8 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
   }
 
   const def = offerDef(draft.offer.id);
-  const currency = currencyForLead(lead);
+  // One market, one currency: every draft is priced in USD.
+  const currency = 'USD' as const;
   const expectedPrice = priceFor(def.id, currency);
   const expectedLabel = priceLabelFor(def.id, currency);
   if (draft.offer.price !== expectedPrice || draft.offer.currency !== currency) {
@@ -232,6 +235,13 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
   const extraPrices = priceLabelsIn(body).filter((p) => !allowed.has(p));
   if (extraPrices.length) {
     failures.push(`More than one offer price is named: ${[...new Set(extraPrices)].join(', ')}.`);
+  }
+
+  // The business is in Ohio and sells to US owners, so a draft may only name USD.
+  const foreignSymbol = body.match(/A\$|CA\$|NZ\$|€|£/);
+  const foreignCode = body.match(/(?:^|[^A-Za-z])(AUD|CAD|EUR|GBP|NZD)(?:[^A-Za-z]|$)/);
+  if (foreignSymbol || foreignCode) {
+    failures.push(`The email names a currency other than USD (${(foreignSymbol ?? foreignCode)?.[0].trim()}).`);
   }
 
   // The no-email line appears only when it is true for this lead.
