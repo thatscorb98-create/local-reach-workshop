@@ -173,6 +173,39 @@ alter table public.calls add column if not exists next_step text;
 
 create index if not exists leads_country_idx on public.leads (country_code);
 
+-- ---------------------------------------------------------------------------
+-- Stage 4 columns: email trust, contact form and social page.
+-- ---------------------------------------------------------------------------
+alter table public.leads add column if not exists email_status text
+  check (email_status in ('verified', 'unverified'));
+alter table public.leads add column if not exists email_reason text;
+alter table public.leads add column if not exists email_source text;
+alter table public.leads add column if not exists contact_form jsonb;
+alter table public.leads add column if not exists social_page jsonb;
+
+create index if not exists leads_email_status_idx on public.leads (email_status);
+
+-- Article signals: a launch story names a business, but the article itself is
+-- never a lead. The finder searches the name later.
+create table if not exists public.signals (
+  id text primary key,
+  business text not null,
+  city text,
+  country text,
+  country_code text,
+  category text,
+  article_url text not null,
+  article_title text,
+  seen_at timestamptz not null default now(),
+  status text not null default 'new' check (status in ('new', 'searched', 'known'))
+);
+
+alter table public.signals enable row level security;
+drop policy if exists "signals anon read" on public.signals;
+create policy "signals anon read" on public.signals for select to anon using (true);
+grant select on public.signals to anon;
+revoke insert, update, delete on public.signals from anon, authenticated;
+
 -- Keep updated_at current on leads.
 create or replace function public.touch_updated_at()
 returns trigger
