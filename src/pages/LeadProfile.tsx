@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { addCallLog, addFormLog, setCallDone, setDoNotContact, markBounced, markReplied, todayISO } from '../lib/store';
+import { addCallLog, addFormLog, markReplyAnswered, setCallDone, setDoNotContact, markBounced, markReplied, todayISO } from '../lib/store';
 import { useAppState } from '../lib/useStore';
 import { profileScript, leadBackground, offersForProfile } from '../lib/callprofile';
 import { leadEconomics, money } from '../lib/economics';
 import { websiteLabel, scoreLead } from '../lib/scoring';
 import { rankChannels, buildFormMessage, emailNote, bestChannel } from '../lib/channels';
+import { replyFlags } from '../lib/replies';
 import { emailsDueLabel } from '../lib/outreach';
 import { fmtDateTime } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -53,6 +54,8 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
   const best = bestChannel(lead);
   const formMessage = buildFormMessage(lead, offer);
   const formLog = state.formLog[lead.id] ?? [];
+  const replies = lead.replies ?? [];
+  const manualLines = formLog.map((f) => JSON.stringify({ at: f.at, leadId: lead.id, channel: f.channel, note: f.note })).join('\n');
   const calls = state.callLog[lead.id] ?? [];
   const todayNotes = state.calls[todayISO()]?.notes?.[lead.id];
   const siteSource = lead.website.url ?? lead.sources[0]?.url;
@@ -342,6 +345,10 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
                     {f.channel} · {fmtDateTime(f.at)}{i < formLog.length - 1 ? '; ' : ''}
                   </span>
                 ))}
+                <div className="row tight" style={{ marginTop: 6 }}>
+                  <CopyButton text={manualLines} label="Copy log lines" />
+                  <span className="small muted">Paste into data/manual-sends.jsonl so npm run report counts form and social sends.</span>
+                </div>
               </div>
             ) : null}
           </div>
@@ -364,6 +371,40 @@ export function LeadProfilePage({ leadId }: { leadId: string }) {
               <b>Reply:</b> {lead.repliedAt ? `yes, ${fmtDateTime(lead.repliedAt)}` : lead.emailStatus === 'verified' ? 'no reply recorded' : 'no verified email, so no email was sent'}
             </div>
             {lead.bouncedAt ? <div className="small" style={{ color: 'var(--bad)' }}>Bounced {fmtDateTime(lead.bouncedAt)}. No more email.</div> : null}
+          </div>
+
+          <div className="section-label">Replies</div>
+          <div className="card tight stack-sm">
+            {replies.length ? (
+              replies
+                .slice()
+                .reverse()
+                .map((r) => (
+                  <div key={`${r.at}-${r.from}`} className="stack-sm" style={{ borderBottom: '1px solid var(--line)', paddingBottom: 10 }}>
+                    <div className="row spread">
+                      <span className="small">
+                        <b>{r.from}</b> · {fmtDateTime(r.at)}
+                      </span>
+                      <span className={`chip ${r.asksPrice || r.asksCall ? 'ok' : ''}`}>{replyFlags(r)}</span>
+                    </div>
+                    {r.subject ? <span className="small muted">{r.subject}</span> : null}
+                    <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{r.text.slice(0, 600)}{r.text.length > 600 ? '…' : ''}</p>
+                    <div className="row spread">
+                      <b className="small">Draft answer, ready to send yourself</b>
+                      <CopyButton text={r.draft} label="Copy answer" />
+                    </div>
+                    <pre className="script">{r.draft}</pre>
+                    <div className="row tight">
+                      <button className="btn sm" onClick={() => markReplyAnswered(lead.id, r.at)} disabled={Boolean(r.answeredAt)}>
+                        {r.answeredAt ? `Answered ${fmtDateTime(r.answeredAt)}` : 'Mark answered'}
+                      </button>
+                      <span className="small muted">Nothing is sent from here.</span>
+                    </div>
+                  </div>
+                ))
+            ) : (
+              <span className="small muted">No replies saved yet. <span className="mono">npm run sync:inbox</span> saves each reply, flags price and call asks, and drafts an answer.</span>
+            )}
           </div>
 
           <div className="section-label">Call log</div>
