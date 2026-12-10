@@ -1,4 +1,5 @@
 import { leadsConfig, priceLabelFor, rulesConfig } from './rules';
+import { tradeGroupFor } from './variety';
 import type { Channel, ChannelOption, ChannelPlan, EmailInfo, Lead, OfferDecision } from './types';
 
 const trust = rulesConfig.emailTrust;
@@ -67,7 +68,7 @@ function blockedDomain(host: string): boolean {
 }
 
 // An email is trusted only when it can belong to this business. The page that
-// held it must be on the business own site. Personal mailboxes are accepted
+// held it must be on the business's own site. Personal mailboxes are accepted
 // only from that same site. Directory, booking, review and web-design domains
 // are always rejected.
 export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'website'>, sourceUrl: string): EmailInfo {
@@ -79,14 +80,14 @@ export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'web
 
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return { ...base, reason: 'Not a valid address.' };
   if (!site) return { ...base, reason: 'The lead has no own website to check against.' };
-  if (source !== site) return { ...base, reason: 'The page is not on the own site of this business.' };
+  if (source !== site) return { ...base, reason: 'The page is not on the business\'s own site.' };
   if (blockedDomain(emailDomain)) return { ...base, reason: `Email domain ${emailDomain} belongs to a directory, booking site or web builder.` };
   if (personalHints.some((h) => emailDomain.includes(h))) {
     const local = email.split('@')[0] ?? '';
     if (rulesConfig.enrichment.ignoreEmailsLocal.includes(local) || leadsConfig.directoryHosts.some((d) => local === d)) {
       return { ...base, reason: 'A generic address on a personal mail domain.' };
     }
-    return { ...base, status: 'verified', reason: 'Personal mailbox found on the site of this business.' };
+    return { ...base, status: 'verified', reason: 'Personal mailbox found on the business\'s own site.' };
   }
   if (registrableDomain(emailDomain) === site) {
     return { ...base, status: 'verified', reason: 'Email domain matches the business website.' };
@@ -137,7 +138,7 @@ export function rankChannels(lead: Lead): ChannelOption[] {
       channel: 'email',
       label: 'Email',
       value: lead.email,
-      reason: lead.emailReason ?? 'Verified address on the site of the business.',
+      reason: lead.emailReason ?? 'Verified address on the business\'s own site.',
       score: channelOrder.email,
     });
   }
@@ -177,25 +178,32 @@ export function noEmailHook(lead: Lead): string {
   return 'I could not find an email address on your site. That is one of the things I fix.';
 }
 
-// One link, only when the owner has set a real demo (not the placeholder) and
-// the lead category is on the list. It never calls the demo "your site".
-export function demoSentence(lead: Lead): string {
-  const demo = rulesConfig.demoSite;
+// The demo for this lead's trade group. Every group has one. A food lead never
+// sees the pet demo. A lead with no trade group gets no link at all.
+export function demoUrlFor(lead: Lead): string {
+  const demo = rulesConfig.demoSites;
   if (!demo || demo.placeholder) return '';
-  const url = String(demo.url ?? '').trim();
+  const group = tradeGroupFor(lead);
+  const url = String(demo.groups?.[group] ?? '').trim();
+  if (!url) return '';
   if (!/^https:\/\/[^\s]+$/i.test(url)) return '';
   if (/example\.(com|org|net)|localhost|\.invalid/i.test(url)) return '';
   const own = domainOf(lead);
   if (own && hostOf(url).endsWith(own)) return '';
-  const fits = demo.categories.length ? demo.categories.some((c) => c.toLowerCase() === lead.category.toLowerCase()) : true;
-  if (!fits) return '';
-  return `${demo.note} ${url}.`;
+  return url;
+}
+
+// One link, only from the lead's own trade group. It never calls the demo
+// "your site".
+export function demoSentence(lead: Lead): string {
+  const url = demoUrlFor(lead);
+  if (!url) return '';
+  return `${rulesConfig.demoSites.note} ${url}.`;
 }
 
 // The monthly option is the next step, never a list. Any monthly service names
 // the three month minimum.
 export function monthlySentence(offer: OfferDecision, lead: Lead): string {
-  void lead;
   const money = rulesConfig.moneyModel;
   const words = money.minMonthsWords;
   if (offer.id === money.monthlyOffer) return `This is a monthly service, with a ${words} month minimum.`;
@@ -213,7 +221,7 @@ export function buildFormMessage(lead: Lead, offer: OfferDecision): string {
     lead.website.status === 'none'
       ? `I could not find a website for ${lead.business}.`
       : lead.website.status === 'broken'
-        ? `The website link I found for ${lead.business} does not load.`
+        ? `The website link I found for ${lead.business} returned 404, so it no longer exists.`
         : lead.website.status === 'not_mobile'
           ? `Your website does not fit a phone screen.`
           : lead.website.status === 'outdated'
@@ -259,7 +267,7 @@ export interface PlanOptions {
   preferred?: (lead: Lead) => Channel | null;
 }
 
-// The day plan. Each lead takes the best channel it really has. The call
+// The day's plan. Each lead takes the best channel it really has. The call
 // channel stops at the fixed call sheet (20), and a lead whose best channel is
 // full spills to its next channel, so the plan always says what the batch will
 // do. The email count in the plan is exactly the email queue.
@@ -287,14 +295,18 @@ export function dailyPlan(leads: Lead[], limit = rulesConfig.channels.planLimit,
   }
   const counts: Record<Channel | 'none', number> = { call: 0, form: 0, email: 0, social: 0, none: 0 };
   for (const row of rows) counts[row.option.channel] += 1;
-  return { rows, counts, label: planLabel(counts) };
+  return { rows, counts, label: labelFor(counts) };
 }
 
-export function planLabel(counts: Record<Channel | 'none', number>): string {
+function labelFor(counts: Record<Channel | 'none', number>): string {
   const order: Channel[] = ['call', 'form', 'email', 'social'];
   const parts = order
     .filter((c) => counts[c] > 0)
     .sort((a, b) => counts[b] - counts[a] || channelOrder[b] - channelOrder[a])
     .map((c) => `${counts[c]} ${c}`);
   return parts.length ? parts.join(', ') : 'no channel ready';
+}
+
+export function planLabel(counts: Record<Channel | 'none', number>): string {
+  return labelFor(counts);
 }
