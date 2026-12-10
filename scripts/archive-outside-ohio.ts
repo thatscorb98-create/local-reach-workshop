@@ -7,10 +7,11 @@
 // The working file is Ohio only. A lead filed in another state, or with no state
 // on its record, is moved to data/outside-ohio-archived.json. Nothing is deleted:
 // the archive keeps the records, merged by id, so a later pass can look at them.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv, root } from './lib/env.mjs';
-import { loadLeads, saveLeads } from './lib/leadsStore.mjs';
+import { loadLeads } from './lib/leadsStore.mjs';
+import { saveStore, writeJsonAtomic } from './lib/store.mjs';
 import { stateCode } from '../src/lib/place';
 import type { Lead } from '../src/lib/types';
 
@@ -41,12 +42,14 @@ for (const lead of moved) byId.set(lead.id, lead);
 const nextArchive = [...byId.values()];
 
 if (!dryRun) {
-  await saveLeads(keep, new Date().toISOString());
-  await writeFile(
-    archiveFile,
-    `${JSON.stringify({ at: new Date().toISOString(), reason: 'Address state is not Ohio, so the lead cannot enter the Ohio working file.', leads: nextArchive }, null, 2)}\n`,
-    'utf8',
-  );
+  // Archive first, then replace the list. The moved rows are in the archive, so
+  // the shrink is deliberate; the store writer still merges by id by default.
+  await writeJsonAtomic(archiveFile, {
+    at: new Date().toISOString(),
+    reason: 'Address state is not Ohio, so the lead cannot enter the Ohio working file.',
+    leads: nextArchive,
+  });
+  await saveStore(keep, { replace: true, allowShrink: true, label: 'archive:outside' });
 }
 
 const states: Record<string, number> = {};

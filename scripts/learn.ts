@@ -7,10 +7,11 @@
 //   npm run learn -- --dry-run show what would change
 //
 // It never changes a price or a price floor (config/rules.json learning.neverChange).
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads, readSendLog } from './lib/leadsStore.mjs';
+import { writeJsonAtomic } from './lib/store.mjs';
 import { assertConfig, rulesConfig, type ExperimentsConfig } from '../src/lib/rules';
 import { learn, summarizeBuckets, type LearningSend } from '../src/lib/experiments';
 
@@ -65,5 +66,5 @@ if (dryRun) {
   console.log('\nDry run: config/experiments.json was not changed.');
   process.exit(0);
 }
-await writeFile(file, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+await writeJsonAtomic(file, next);
 console.log(`\nSaved ${changed} change(s) to config/experiments.json. Prices and floors were not touched.`);

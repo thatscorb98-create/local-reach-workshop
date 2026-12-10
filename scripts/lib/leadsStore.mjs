@@ -3,10 +3,11 @@
 // otherwise data/leads.json plus data/send-log.jsonl. The leads file is private
 // on purpose: real phone numbers and addresses must never sit in the public
 // folder, so the site reads them through the local server, not as a download.
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readJson, root, value } from './env.mjs';
 import { leadToRow, rowToLead } from './leadRows.mjs';
+import { saveStore, saveOneLead } from './store.mjs';
 
 const logDir = path.join(root, 'data');
 const logFile = path.join(logDir, 'send-log.jsonl');
@@ -60,7 +61,9 @@ export async function loadLeads() {
   return { leads, storage: 'file', fetchedAt: file.fetchedAt ?? undefined };
 }
 
-export async function saveLeads(leads, fetchedAt = new Date().toISOString()) {
+// Every file write goes through scripts/lib/store.mjs: temp file then rename,
+// merged by lead id, and refused when it would drop a lead without --allow-shrink.
+export async function saveLeads(leads, fetchedAt = new Date().toISOString(), options = {}) {
   if (supabaseReady()) {
     const rows = leads.map(leadToRow);
     // Upsert in chunks so a long list stays inside one request limit.
@@ -72,14 +75,9 @@ export async function saveLeads(leads, fetchedAt = new Date().toISOString()) {
         body: JSON.stringify(chunk),
       });
     }
-    return;
+    return { storage: 'supabase', count: leads.length };
   }
-  const file = await leadsPath();
-  await mkdir(path.dirname(file), { recursive: true });
-  const payload = JSON.stringify({ fetchedAt, leads }, null, 2);
-  const tmp = `${file}.tmp`;
-  await writeFile(tmp, `${payload}\n`, 'utf8');
-  await rename(tmp, file);
+  return { storage: 'file', ...(await saveStore(leads, { fetchedAt, ...options })) };
 }
 
 export async function saveLead(lead) {
@@ -89,16 +87,9 @@ export async function saveLead(lead) {
       headers: { prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify([leadToRow(lead)]),
     });
-    return;
+    return { storage: 'supabase' };
   }
-  const file = await leadsPath();
-  const data = await readJson(path.relative(root, file), { leads: [] });
-  const leads = Array.isArray(data.leads) ? data.leads : [];
-  const idx = leads.findIndex((l) => l.id === lead.id);
-  if (idx >= 0) leads[idx] = lead;
-  else leads.push(lead);
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, `${JSON.stringify({ fetchedAt: data.fetchedAt ?? new Date().toISOString(), leads }, null, 2)}\n`, 'utf8');
+  return { storage: 'file', ...(await saveOneLead(lead, { label: lead?.business ?? 'lead' })) };
 }
 
 // One row per attempt. The site never reads this file; it is the audit trail.
