@@ -1,10 +1,19 @@
 import { useMemo } from 'react';
-import { sheetQueue, sheetShortMessage } from '../lib/callsheet';
+import { callSheetCsv, callSheetText, sheetLeads, sheetQueue, sheetShortMessage } from '../lib/callsheet';
 import { rulesConfig } from '../lib/rules';
 import { todayISO } from '../lib/store';
 import { useAppState } from '../lib/useStore';
 import { navigate } from '../lib/router';
-import { EmptyState, Notice, OfferChip, ScoreValue } from '../components/ui';
+import { CopyButton, EmptyState, Notice, OfferChip, ScoreValue } from '../components/ui';
+
+function downloadFile(name: string, body: string, type: string) {
+  const url = URL.createObjectURL(new Blob([body], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 export function CallQueuePage() {
   const state = useAppState();
@@ -12,6 +21,9 @@ export function CallQueuePage() {
   const sheet = state.sheets[date];
   const queue = useMemo(() => sheetQueue(state.leads, sheet), [state.leads, sheet]);
   const short = sheetShortMessage(sheet);
+  const calls = useMemo(() => sheetLeads(sheet, state.leads), [state.leads, sheet]);
+  const callText = useMemo(() => callSheetText(sheet, state.leads), [state.leads, sheet]);
+  const callCsv = useMemo(() => callSheetCsv(sheet, state.leads), [state.leads, sheet]);
 
   return (
     <div className="page">
@@ -30,6 +42,29 @@ export function CallQueuePage() {
       </div>
 
       {short ? <Notice tone="warn">{short}</Notice> : null}
+
+      <div className="card">
+        <div className="row spread" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <h2>Call list</h2>
+            <p className="sub">
+              Today’s {calls.length} call{calls.length === 1 ? '' : 's'} as one short line each: name, phone, area, the reason to call, and the first sentence of the script.
+            </p>
+          </div>
+          <div className="row tight">
+            <CopyButton text={callText} label="Copy list" />
+            <button className="btn sm" onClick={() => downloadFile(`calls-${date}.txt`, callText, 'text/plain;charset=utf-8')}>
+              Download .txt
+            </button>
+            <button className="btn sm" onClick={() => downloadFile(`calls-${date}.csv`, callCsv, 'text/csv;charset=utf-8')}>
+              Download CSV
+            </button>
+          </div>
+        </div>
+        <pre className="call-list" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 13, lineHeight: 1.55, marginTop: 10 }}>
+          {callText || 'No call on today’s sheet has a phone number yet. Run npm run enrich, then open the calls sheet.'}
+        </pre>
+      </div>
 
       {queue.length === 0 ? (
         <EmptyState title="The queue is empty">
