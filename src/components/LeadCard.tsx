@@ -1,6 +1,7 @@
 import type { Lead } from '../lib/types';
 import { miles } from '../lib/format';
 import { scoreLead, websiteLabel } from '../lib/scoring';
+import { channelLabel, hasVerifiedEmail } from '../lib/channels';
 import { navigate } from '../lib/router';
 import { OfferChip, ScoreValue } from './ui';
 
@@ -23,8 +24,9 @@ export function LeadCard({ lead, showPhone = false }: { lead: Lead; showPhone?: 
           </span>
           <span className={`chip ${lead.website.status === 'ok' ? '' : 'warn'}`}>{websiteLabel(lead)}</span>
           <span className="chip">{rating} · {reviews}</span>
+          <span className={`chip ${lead.phone || hasVerifiedEmail(lead) ? 'ok' : ''}`}>{channelLabel(lead)}</span>
           <span className="presence">
-            <span className={lead.email ? 'on' : 'off'}>email</span>
+            <span className={hasVerifiedEmail(lead) ? 'on' : 'off'}>email</span>
             <span className={lead.phone ? 'on' : 'off'}>phone</span>
           </span>
         </span>
