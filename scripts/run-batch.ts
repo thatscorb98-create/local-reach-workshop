@@ -17,10 +17,9 @@ import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { leadEconomics, emailCost } from '../src/lib/economics';
 import { warmupStatus } from '../src/lib/warmup';
-import { hasVerifiedEmail } from '../src/lib/channels';
-import { holdReason } from '../src/lib/observation';
+import { demoUrlFor, hasVerifiedEmail } from '../src/lib/channels';
 import { isFixtureLead } from '../src/lib/fixtures';
-import { recentUses, varietyConflict, type VarietyUse } from '../src/lib/variety';
+import { noDraftReason, recentUses, varietyConflict, type VarietyUse } from '../src/lib/variety';
 import { readSendLog } from './lib/leadsStore.mjs';
 import type { Lead } from '../src/lib/types';
 
@@ -121,7 +120,7 @@ for (const [index, { lead, kind }] of selected.entries()) {
 
   if (!draft) {
     heldCount++;
-    console.log(`  held  ${lead.business} — ${holdReason(lead)}`);
+    console.log(`  held  ${lead.business} — ${noDraftReason(lead)}`);
     continue;
   }
   let check = checkEmail(draft, lead, offer, emailConfig);
@@ -144,7 +143,7 @@ for (const [index, { lead, kind }] of selected.entries()) {
   const cost = emailCost(tokens);
   const econ = leadEconomics(lead, offer);
   console.log(
-    `  ${String(index + 1).padStart(2)}. ${kind === 'follow-up' ? 'follow-up' : 'first'} → ${lead.business} <${lead.email}> · ${draft.offer.label} ${draft.offer.priceLabel} · tokens ${tokens} · cost $${cost.toFixed(4)} · expected profit $${econ.expectedProfitUsd.toFixed(2)}`,
+    `  ${String(index + 1).padStart(2)}. ${kind === 'follow-up' ? 'follow-up' : 'first'} → ${lead.business} <${lead.email}> · ${draft.offer.label} ${draft.offer.priceLabel} · demo ${demoUrlFor(lead) || 'none'} · tokens ${tokens} · cost $${cost.toFixed(4)} · expected profit $${econ.expectedProfitUsd.toFixed(2)}`,
   );
   if (dryRun) {
     console.log(`\n  To: ${lead.email}\n  Subject: ${draft.subject}\n`);
