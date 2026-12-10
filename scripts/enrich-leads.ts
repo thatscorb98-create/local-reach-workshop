@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Free contact enrichment: fetch each lead's own website (one page plus
-// /contact and /about when present), read robots.txt first, and pull only facts
-// that are on the page: email, phone, address, hours, mobile viewport, HTTPS,
-// contact form and copyright year.
+// Free contact enrichment: fetch each lead's own website (the home page, then
+// the contact and about pages the site links to), read robots.txt first, and
+// pull only facts that are on the page: email, phone, address, hours, mobile
+// viewport, HTTPS, contact form and copyright year.
 //
 //   npm run enrich
 //   npm run enrich -- --dry-run
 //   npm run enrich -- --limit 20
+//   npm run enrich -- --force      read the pages again, ignore the cache
 //
 // A domain is fetched at most once a day; data/enrich-cache.json makes a re-run
 // free. Nothing is invented: if a field is missing it stays empty and the lead
@@ -16,7 +17,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
-import { fetchText, extractFacts, originOf, robotsAllows, type Extracted, type PageResult } from './lib/enrich';
+import { contactLinks, fetchText, extractFacts, originOf, robotsAllows, type Extracted, type PageResult } from './lib/enrich';
 import { hostOf } from './lib/leadQuality';
 import { verifyEmail } from '../src/lib/channels';
 import type { EmailInfo, Lead, PageFetch } from '../src/lib/types';
@@ -95,11 +96,14 @@ function applyFacts(lead: Lead, pages: PageFetch[], extracted: Extracted[], sour
   // with a matching or name-bearing domain (or a personal mailbox) is verified.
   const checks: EmailInfo[] = [];
   const seen = new Set<string>();
+  // The home page may redirect to the business's own second domain; both count
+  // as the business's own site.
+  const alsoOn = extracted[0]?.url ?? sourceUrl;
   for (const page of extracted) {
     for (const address of page.emails ?? []) {
       if (seen.has(address)) continue;
       seen.add(address);
-      checks.push(verifyEmail(address, lead, page.url ?? sourceUrl));
+      checks.push(verifyEmail(address, lead, page.url ?? sourceUrl, alsoOn));
     }
   }
   const verified = checks.find((c) => c.status === 'verified');
@@ -201,34 +205,56 @@ for (const [index, lead] of targets.entries()) {
 
   const pages: PageFetch[] = [];
   const extracted: Extracted[] = [];
-  const paths = cfg.paths.slice(0, Math.max(1, cfg.maxPages));
 
-  for (const pagePath of paths) {
-    const url = pagePath === '/' ? site : `${origin}${pagePath}`;
-    if (!robotsAllows(robotsText, pagePath)) {
-      pages.push({ url, status: null, ok: false, fetchedAt: new Date().toISOString(), kind: pagePath === '/' ? 'site' : pagePath === '/contact' ? 'contact' : 'about', note: 'blocked by robots.txt' });
-      continue;
+  // The home page first. Its mailto links are the best address on the site.
+  const homeRes: PageResult = await fetchText(site, cfg.timeoutMs);
+  pages.push({ url: site, status: homeRes.status, ok: homeRes.ok, fetchedAt: new Date().toISOString(), kind: 'site', ...(homeRes.error ? { note: homeRes.error } : {}) });
+  if (homeRes.ok && homeRes.html) {
+    const facts = extractFacts(homeRes.html, homeRes.finalUrl, new Date());
+    extracted.push(facts);
+    entryNew.pages[site] = { url: site, status: homeRes.status, ok: true, fetchedAt: new Date().toISOString(), extracted: facts };
+    fetched++;
+  } else {
+    // Keep the failure in the cache so a re-run does not knock twice today.
+    entryNew.pages[site] = {
+      url: site,
+      status: homeRes.status,
+      ok: false,
+      fetchedAt: new Date().toISOString(),
+      extracted: { emails: [], phones: [], mobileViewport: true, https: site.startsWith('https://'), contactForm: false, oldCopyright: false },
+    };
+  }
+
+  // Then the contact and about pages: the links the home page itself prints,
+  // and the usual paths when no such link exists.
+  if (homeRes.ok) {
+    const discovered = homeRes.html ? contactLinks(homeRes.html, homeRes.finalUrl) : [];
+    const fallback = cfg.paths.filter((p) => p !== '/').map((p) => `${origin}${p}`);
+    const extra = (discovered.length ? discovered : fallback)
+      .filter((url) => !entryNew.pages[url] && url.replace(/\/$/, '') !== site.replace(/\/$/, ''))
+      .slice(0, Math.max(0, cfg.maxPages - 1));
+    for (const url of extra) {
+      let pathOnly = '/';
+      try {
+        pathOnly = new URL(url).pathname || '/';
+      } catch {
+        // Keep the safe default.
+      }
+      const kind: PageFetch['kind'] = /contact|reach|email|info/i.test(url) ? 'contact' : 'about';
+      if (!robotsAllows(robotsText, pathOnly)) {
+        pages.push({ url, status: null, ok: false, fetchedAt: new Date().toISOString(), kind, note: 'blocked by robots.txt' });
+        continue;
+      }
+      const res: PageResult = await fetchText(url, cfg.timeoutMs);
+      pages.push({ url, status: res.status, ok: res.ok, fetchedAt: new Date().toISOString(), kind, ...(res.error ? { note: res.error } : {}) });
+      if (res.ok && res.html) {
+        const facts = extractFacts(res.html, res.finalUrl, new Date());
+        extracted.push(facts);
+        entryNew.pages[url] = { url, status: res.status, ok: true, fetchedAt: new Date().toISOString(), extracted: facts };
+        fetched++;
+      }
+      await new Promise((r) => setTimeout(r, cfg.requestGapMs));
     }
-    const res: PageResult = await fetchText(url, cfg.timeoutMs);
-    const kind = pagePath === '/' ? 'site' : pagePath === '/contact' ? 'contact' : 'about';
-    pages.push({ url, status: res.status, ok: res.ok, fetchedAt: new Date().toISOString(), kind, ...(res.error ? { note: res.error } : {}) });
-    if (res.ok && res.html) {
-      const facts = extractFacts(res.html, res.finalUrl, new Date());
-      extracted.push(facts);
-      entryNew.pages[url] = { url, status: res.status, ok: true, fetchedAt: new Date().toISOString(), extracted: facts };
-      fetched++;
-    } else if (pagePath === '/') {
-      // Keep the failure in the cache so a re-run does not knock twice today.
-      entryNew.pages[url] = {
-        url,
-        status: res.status,
-        ok: false,
-        fetchedAt: new Date().toISOString(),
-        extracted: { emails: [], phones: [], mobileViewport: true, https: url.startsWith('https://'), contactForm: false, oldCopyright: false },
-      };
-    }
-    if (pagePath === '/' && !res.ok) break;
-    await new Promise((r) => setTimeout(r, cfg.requestGapMs));
   }
 
   // A social listing page the business runs can still give a phone or hours.
