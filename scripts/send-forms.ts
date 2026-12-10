@@ -11,7 +11,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv, root } from './lib/env.mjs';
-import { loadLeads } from './lib/leadsStore.mjs';
+import { loadLeads, saveLead } from './lib/leadsStore.mjs';
 import { fetchText } from './lib/enrich';
 import { emailConfig, scoreLead, scoringConfig } from '../src/lib/scoring';
 import { buildDraft, checkEmail } from '../src/lib/emails';
@@ -23,10 +23,11 @@ import {
   findForm,
   humanCheck,
   formSubject,
+  formTally,
+  judgeSubmit,
   messageWords,
   senderEmail,
   senderName,
-  successSignal,
   type FormAttempt,
 } from '../src/lib/forms';
 import type { Lead } from '../src/lib/types';
@@ -101,7 +102,10 @@ let formsFound = 0;
 for (const lead of formLeads) {
   if (prepared.length >= limit) break;
   const hold = formHold(lead, attempts, today, now);
-  if (hold) continue;
+  if (hold) {
+    console.log(`  held: ${lead.business} — ${hold}`);
+    continue;
+  }
   const offer = scoreLead(lead).bestOffer;
   const draft = buildDraft(lead, offer, emailConfig, 0, scoringConfig.thresholds.manyUnanswered, recent);
   if (!draft) continue;
@@ -132,7 +136,7 @@ for (const lead of formLeads) {
     if (check) {
       console.log(`  ${lead.business}: ${url} — skipped, ${check}`);
       marked.push({ leadId: lead.id, business: lead.business, at: now.toISOString(), url: page.finalUrl, action: form.action, pageStatus: page.status, result: 'blocked', note: check });
-      continue;
+      break;
     }
     formsFound++;
     const values = fillForm(form, {
@@ -141,11 +145,20 @@ for (const lead of formLeads) {
       message: draft.body,
       subject: formSubject(lead),
     });
+    // A form action can be relative (/contact) or carry a fragment
+    // (#wpcf7-f5-o1). Resolve it against the page so the post has a real URL.
+    let actionUrl = page.finalUrl;
+    try {
+      actionUrl = new URL(form.action || page.finalUrl, page.finalUrl).toString();
+      actionUrl = actionUrl.split('#')[0];
+    } catch {
+      actionUrl = page.finalUrl;
+    }
     found = {
       lead,
       page,
       status: page.status,
-      action: form.action || page.finalUrl,
+      action: actionUrl,
       fields: form.fields.map((f) => `${f.name}${f.required ? '*' : ''}`),
       message: draft.body,
       subject: draft.subject,
@@ -153,11 +166,16 @@ for (const lead of formLeads) {
     };
     break;
   }
-  if (!found) continue;
+  if (!found) {
+    if (!marked.some((m) => m.leadId === lead.id)) {
+      marked.push({ leadId: lead.id, business: lead.business, at: now.toISOString(), url: candidates(lead)[0] ?? '', action: '', pageStatus: null, result: 'no-form', note: 'No form found on the pages read' });
+    }
+    continue;
+  }
   prepared.push(found);
 }
 
-console.log(`\nForms found: ${formsFound} (pages read: ${pagesRead}, skipped or no form: ${marked.length}).`);
+console.log(`\nForms found: ${formsFound} (pages read: ${pagesRead}, no form: ${marked.length}).`);
 
 prepared.forEach((p, i) => {
   console.log(`\n--- ${i + 1}. ${p.lead.business} ---`);
@@ -190,21 +208,35 @@ for (const p of prepared) {
     const res = await fetch(p.action, {
       method: 'POST',
       redirect: 'follow',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'Mozilla/5.0 (compatible; LocalReachWorkshopBot/3.0)' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'accept-language': 'en-US,en;q=0.9',
+        // A form post from a page carries the page as its referer. Some servers
+        // answer 405 or reject the post without it.
+        referer: p.page.finalUrl,
+        origin: new URL(p.page.finalUrl).origin,
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      },
       body,
       signal: AbortSignal.timeout(formConfig.timeoutMs),
     });
     pageStatus = res.status;
     const html = await res.text();
-    if (successSignal(res.url, html, res.status)) {
+    // The verdict comes from evidence after the submit, never from a 200 alone.
+    const verdict = judgeSubmit(
+      { url: p.page.finalUrl, html: p.page.html },
+      { url: res.url, status: res.status, html },
+    );
+    if (verdict.proven) {
       result = 'sent';
-      note = 'The page answered with a success signal.';
+      note = `Rule ${verdict.rule}: ${verdict.note}`;
     } else if (res.status >= 400) {
       result = 'submit-failed';
       note = `The submit returned HTTP ${res.status}.`;
     } else {
       result = 'unknown';
-      note = 'The submit returned no success signal, so it is unknown whether it arrived.';
+      note = `Rule ${verdict.rule}: ${verdict.note}`;
     }
   } catch (err) {
     result = 'submit-failed';
@@ -213,11 +245,22 @@ for (const p of prepared) {
   const attempt: FormAttempt = { leadId: p.lead.id, business: p.lead.business, at: new Date().toISOString(), url: p.page.finalUrl, action: p.action, pageStatus, result, note };
   attempts.push(attempt);
   await saveLog(attempts);
-  if (result === 'sent') sent++;
+  if (result === 'sent') {
+    sent++;
+    // Only a proven submit counts as contact. An unknown one stays unknown.
+    try {
+      const at = new Date().toISOString();
+      await saveLead({ ...p.lead, status: 'contacted', contactedAt: p.lead.contactedAt ?? at, lastSentAt: at });
+    } catch (err) {
+      console.warn(`  could not record contact for ${p.lead.business}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
   console.log(`  ${p.lead.business}: ${result} (page ${pageStatus ?? 'no answer'}) — ${note}`);
   if (sent < prepared.length) await new Promise((r) => setTimeout(r, formConfig.minGapMinutes * 60_000));
 }
 
 for (const m of marked) attempts.push(m);
 await saveLog(attempts);
-console.log(`\nSent ${sent} form messages today. Log: public/data/form-log.json.`);
+const tally = formTally(attempts, today);
+console.log(`\nProven form contacts today: ${tally.proven}. Unknown (not counted): ${tally.unknown}. Failed: ${tally.failed}. Blocked: ${tally.blocked}. No form: ${tally.noForm}.`);
+console.log(`Sent ${sent} form messages this run. Log: public/data/form-log.json.`);
