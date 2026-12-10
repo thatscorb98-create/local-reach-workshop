@@ -343,6 +343,9 @@ for (const [index, lead] of targets.entries()) {
   if (updated.enrichment?.noEmailFound) noEmail++;
   if (Object.keys(entryNew.pages).length) cache[host] = entryNew;
 
+  // Checkpoint the store too, so a kill during a long run keeps what was read.
+  // The write is atomic and merged by id: a partial run cannot lose a lead.
+  if (index % 25 === 0) await saveLeads(leads, new Date().toISOString());
   if (index % 10 === 0) await saveCache(cache);
   const emailLine = updated.emailStatus === 'verified' ? `verified ${updated.email}` : updated.email ? 'unverified email (not sent)' : 'no email';
   console.log(`  ${index + 1}/${targets.length} ${lead.business}: ${emailLine}${updated.contactForm ? ' · form' : ''}${updated.phone ? ` · phone ${updated.phone}` : ''} · ${updated.website.status}`);
