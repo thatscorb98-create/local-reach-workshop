@@ -74,10 +74,12 @@ function byScore(a: Lead, b: Lead): number {
 // send, and the batch cannot send an email the plan did not list.
 export function planFor(leads: Lead[], now = new Date()): ChannelPlan {
   const ordered = [...leads].sort(byScore);
+  // A call is planned from the cool band up (50), so a map lead with a phone
+  // and no website reaches the call queue. The 20-slot cap still applies.
+  const queueMin = scoringConfig.bands.find((b) => b.id === 'cool')?.min ?? rulesConfig.callSheet.warmMin;
   return dailyPlan(ordered, rulesConfig.channels.planLimit, {
     channelAllowed: (lead, channel) => {
-      // A call is only planned when the lead earns a place on the call sheet.
-      if (channel === 'call') return scoreLead(lead).score >= rulesConfig.callSheet.warmMin;
+      if (channel === 'call') return scoreLead(lead).score >= queueMin;
       if (channel === 'email') return emailEligibility(lead, now) === null;
       return true;
     },
@@ -145,7 +147,7 @@ export function callScript(lead: Lead): string {
     outdated: 'your website looks out of date next to other local sites',
     not_mobile: 'your website is hard to use on a phone',
     ok: 'your website is in good shape',
-    unknown: 'I could not tell from the search results how your website is doing',
+    unknown: 'I could not find a website for you in the listing',
   };
   const g = lead.google;
   const lines = [`Hi, this is Corbin from Local Reach Workshop. Is this a good time to talk about ${lead.business}?`];

@@ -68,6 +68,10 @@ export function websiteGapValue(lead: Lead): number {
       return 0.7;
     case 'not_mobile':
       return 0.55;
+    // A map or directory record that carries no website is a gap: no site was
+    // found for this business. A stored address that was not read yet is not.
+    case 'unknown':
+      return lead.website.url ? 0 : 0.8;
     default:
       return 0;
   }
@@ -128,6 +132,7 @@ export function offerFitValue(lead: Lead, offer: OfferDecision): number {
 }
 
 function decision(id: OfferId, reason: string, lead: Lead): OfferDecision {
+  void lead;
   const def = offerDef(id);
   // The shop sells in the United States only: every offer is priced in USD.
   const currency = 'USD' as const;
@@ -218,7 +223,7 @@ function whyWebsite(lead: Lead): string {
     case 'ok':
       return 'A current, mobile-friendly site was found.';
     default:
-      return 'No website fact in the source data.';
+      return 'The source record shows no website for this business.';
   }
 }
 

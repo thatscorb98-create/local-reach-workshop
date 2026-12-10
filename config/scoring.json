@@ -1,44 +1,69 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "base": { "label": "Cleveland, Ohio (home base)", "zip": "44113" },
   "maxMiles": 25,
   "weights": {
-    "website": 22,
-    "google": 18,
-    "unanswered": 16,
-    "social": 14,
+    "website": 36,
+    "google": 10,
+    "unanswered": 8,
+    "social": 10,
     "contact": 12,
-    "offerFit": 12,
+    "offerFit": 18,
     "distance": 6
   },
   "presets": [
     {
       "id": "balanced",
       "label": "Balanced",
-      "description": "The default mix. Good for a normal day of mixed offers.",
-      "weights": { "website": 22, "google": 18, "unanswered": 16, "social": 14, "contact": 12, "offerFit": 12, "distance": 6 }
+      "description": "The default mix. Weights the website gap high, so a business with a phone and no site reaches the call sheet.",
+      "weights": {
+        "website": 36,
+        "google": 10,
+        "unanswered": 8,
+        "social": 10,
+        "contact": 12,
+        "offerFit": 18,
+        "distance": 6
+      }
     },
     {
       "id": "websites",
       "label": "Websites first",
       "description": "Most points go to a missing or broken site. Use it on a week when you want website builds.",
-      "weights": { "website": 38, "google": 14, "unanswered": 10, "social": 10, "contact": 10, "offerFit": 12, "distance": 6 }
+      "weights": {
+        "website": 40,
+        "google": 14,
+        "unanswered": 6,
+        "social": 8,
+        "contact": 10,
+        "offerFit": 16,
+        "distance": 6
+      }
     },
     {
       "id": "reviews",
       "label": "Reviews first",
       "description": "Most points go to unanswered reviews. Use it when you want to sell review reply work.",
-      "weights": { "website": 14, "google": 18, "unanswered": 32, "social": 10, "contact": 10, "offerFit": 10, "distance": 6 }
+      "weights": {
+        "website": 20,
+        "google": 16,
+        "unanswered": 28,
+        "social": 10,
+        "contact": 10,
+        "offerFit": 10,
+        "distance": 6
+      }
     }
   ],
   "signals": {
     "website": {
       "label": "Website gap",
       "short": "Website",
-      "definition": "How much the business needs a working, phone-friendly website.",
+      "definition": "How much the business needs a working, phone-friendly website. A business found in a map or directory record with no website in that record counts as a gap too, because no site was found for it.",
       "scale": [
         { "when": "No website found", "value": 1.0 },
         { "when": "Website link is broken", "value": 1.0 },
+        { "when": "Record has no website for this business", "value": 0.8 },
         { "when": "Site looks outdated", "value": 0.7 },
         { "when": "Site does not work on a phone", "value": 0.55 },
         { "when": "Site looks current", "value": 0.0 }
