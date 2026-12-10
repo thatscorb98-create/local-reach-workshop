@@ -13,7 +13,7 @@ import type {
   ScoreResult,
   Weights,
 } from './types';
-import { currencyForLead, floorFor, priceFor, priceLabelFor } from './rules';
+import { floorFor, priceFor, priceLabelFor } from './rules';
 import { hasVerifiedEmail } from './channels';
 
 export const scoringConfig = scoringJson as unknown as ScoringConfig;
@@ -129,7 +129,8 @@ export function offerFitValue(lead: Lead, offer: OfferDecision): number {
 
 function decision(id: OfferId, reason: string, lead: Lead): OfferDecision {
   const def = offerDef(id);
-  const currency = currencyForLead(lead);
+  // The shop sells in the United States only: every offer is priced in USD.
+  const currency = 'USD' as const;
   return {
     id,
     label: def.label,
