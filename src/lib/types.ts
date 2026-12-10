@@ -160,6 +160,8 @@ export interface Lead {
   builds?: BuildRecord[];
   pages?: PageFetch[];
   enrichment?: Enrichment;
+  variety?: DraftVariety;
+  lastSubject?: string;
 }
 
 export interface SignalResult {
@@ -290,6 +292,14 @@ export interface EmailConfig {
 
 export type EmailKind = 'first' | 'follow-up';
 
+export interface DraftVariety {
+  group: string;
+  opening: string;
+  offer: string;
+  ask: string;
+  observation: string;
+}
+
 export interface EmailDraft {
   leadId: string;
   kind: EmailKind;
@@ -306,6 +316,7 @@ export interface EmailDraft {
   noEmailHook?: string;
   monthly?: string;
   demoUrl?: string;
+  variety?: DraftVariety;
 }
 
 export interface EmailCheck {
