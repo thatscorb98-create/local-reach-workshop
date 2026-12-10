@@ -15,7 +15,9 @@
 // rules-test-o (the phone dashboard's outcomes, deal stages, prices and reply
 // drafts all come from config, and the drafts follow the owner's rules), and
 // rules-test-p (the command box reads its English and its fields from
-// config/commands.json, so a new command needs no code change).
+// config/commands.json, so a new command needs no code change), and
+// rules-test-q (the automatic call list top-up reads its 20 and 80 from
+// config/rules.json, and a bad value fails validation).
 import { passes } from './lib/testKit';
 import './rules-test-a';
 import './rules-test-b';
@@ -33,6 +35,7 @@ import './rules-test-m';
 import './rules-test-n';
 import './rules-test-o';
 import './rules-test-p';
+import './rules-test-q';
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);

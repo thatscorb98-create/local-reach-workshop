@@ -8,7 +8,7 @@ import type { Lead, ScoredLead, SheetEvent, SheetSlot, SheetState } from './type
 const sheetRules = rulesConfig.callSheet;
 // A call has no deliverability risk, so the sheet fills from 50 up. The 65 bar
 // stays for email, where a poor address costs the domain.
-const callFloor = Math.min(50, sheetRules.warmMin);
+export const callFloor = Math.min(50, sheetRules.warmMin);
 // Ohio first. Other states only fill the sheet when Ohio cannot. The set is
 // built on use, not at module load, so a circular import cannot empty it.
 function ohioSet(): Set<string> {
