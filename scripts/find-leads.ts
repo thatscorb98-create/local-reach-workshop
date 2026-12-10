@@ -11,7 +11,7 @@
 // first, Tavily only with a key, Bing as the last no-key fallback. No key is
 // needed to run. Every request is serial and spaced; a provider that blocks us
 // is dropped for the rest of the run.
-//
+
 // Safe to re-run: leads merge by name + city, own domain and phone, and send
 // state is never touched. Markets rotate by day (config/leads.json), and every
 // quality rule lives in config/rules.json.
@@ -20,9 +20,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
 import { assertConfig, leadsConfig, rulesConfig } from '../src/lib/rules';
-import { dayPlan, type SearchPlan } from '../src/lib/markets';
+import { isUsMarket } from '../src/lib/geo';
+import { topUpFromOsm } from './lib/osm';
 import { searchQuery, blockedProviders } from './lib/search';
 import type { SearchProvider } from '../src/lib/rules';
+import { dayPlan, type SearchPlan } from '../src/lib/markets';
 import {
   assessCandidate,
   duplicateReason,
@@ -79,7 +81,8 @@ const planned = dayPlan(now, limitOverride ?? leadsConfig.maxQueriesPerRun);
 
 if (dryRun) {
   const countries = [...new Set(planned.map((p) => p.country))];
-  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')}. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.\n`);
+  const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
+  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.\n`);
   for (const p of planned) console.log(`  [${p.category}] ${p.query}`);
   console.log(`\nStorage: ${storageName()}. Output: ${leadsConfig.output}.`);
   console.log(`Quality rules: config/rules.json (list articles, directories, chains, franchises, lead-gen pages are rejected).`);
@@ -253,9 +256,10 @@ const signalPlans: { plan: SearchPlan; signal: Signal }[] = signals
       categoryId: 'signal',
       marketCode: signal.countryCode,
       country: signal.country,
-      currency: leads[0]?.currency ?? 'USD',
+      currency: 'USD',
       region: '',
       city: signal.city,
+      state: undefined,
     },
   }));
 const nowIso = now.toISOString();
@@ -270,6 +274,13 @@ const runs = [...signalPlans, ...planned.map((plan) => ({ plan, signal: undefine
 
 for (const { plan, signal } of runs) {
   try {
+    // The desk sells in the United States only. A plan for another market is
+    // never searched, so no non-US business can enter the file.
+    if (!isUsMarket(plan.marketCode)) {
+      rejected.set('not a US business', (rejected.get('not a US business') ?? 0) + 1);
+      if (signal) signal.status = 'known';
+      continue;
+    }
     const { provider, results, attempts } = await searchQuery(plan.query, onlyProvider);
     if (!provider) {
       const detail = attempts
@@ -307,6 +318,11 @@ for (const { plan, signal } of runs) {
         rejected.set(assessment.reason, (rejected.get(assessment.reason) ?? 0) + 1);
         continue;
       }
+      // Defence in depth: the market guard above already keeps the run US only.
+      if (!isUsMarket(plan.marketCode) || plan.country !== 'United States') {
+        rejected.set('not a US business', (rejected.get('not a US business') ?? 0) + 1);
+        continue;
+      }
       facts++;
       const incoming: Lead = {
         id: `search-${slug(assessment.name)}-${slug(plan.city)}-${plan.marketCode.toLowerCase()}`,
@@ -314,8 +330,8 @@ for (const { plan, signal } of runs) {
         category: plan.category,
         neighborhood: plan.city,
         country: plan.country,
-        countryCode: plan.marketCode,
-        currency: plan.currency,
+        countryCode: 'US',
+        currency: 'USD',
         website: websiteFor(result.url, `${title} ${content}`, assessment.ownDomain),
         google: {},
         social: socialFor(result.url, content),
@@ -361,8 +377,39 @@ for (const { plan, signal } of runs) {
   }
 }
 
-if (allProvidersFailed) process.exit(1);
+// Search is polite and a shared machine gets blocked. The open map is the
+// second no-key source: real US businesses with a phone and often a website. It
+// fills the day to the target when search comes up short. It never invents a
+// fact: a shop with no website tag keeps an unknown website.
+const dailyTarget = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
+let osmAdded = 0;
+let osmLine = '';
+if (dailyTarget > 0 && newLeads < dailyTarget && !allProvidersFailed) {
+  const seenCities = new Set<string>();
+  const cities = planned
+    .map((plan) => ({ city: plan.city, state: plan.state ?? '' }))
+    .filter(({ city }) => {
+      if (seenCities.has(city)) return false;
+      seenCities.add(city);
+      return true;
+    });
+  const topUp = await topUpFromOsm(leads, cities, dailyTarget, newLeads, nowIso);
+  leads.splice(0, leads.length, ...topUp.leads);
+  osmAdded = topUp.added;
+  newLeads += osmAdded;
+  facts += osmAdded;
+  if (topUp.cities.length) osmLine = `OpenStreetMap: ${osmAdded} new leads (${topUp.cities.join(' · ')}).`;
+  for (const line of topUp.failed) console.warn(`  map top-up failed: ${line}`);
+}
+
 if (facts === 0) {
+  const rejectedTotal = [...rejected.values()].reduce((a, b) => a + b, 0);
+  if (rejectedTotal) {
+    console.error('\nWhy nothing was kept:');
+    for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) {
+      console.error(`  ${String(count).padStart(3)}  ${reason}`);
+    }
+  }
   console.error('\nNo business facts were kept, so the leads file was not changed.');
   if (usedProviders.size) console.error(`Providers that answered: ${[...usedProviders.keys()].join(', ')}.`);
   process.exit(1);
@@ -379,8 +426,17 @@ for (const signal of signals) {
 await saveSignals(signals);
 
 const names = leadsConfig.markets.map((m) => m.country).join(', ');
+const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
 console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.length} total`);
-console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}.`);
+if (target > 0) {
+  const countries = [...new Set(leads.map((l) => l.countryCode ?? ''))].filter(Boolean);
+  console.log(`New US leads: ${newLeads} of the daily target ${target}.`);
+  if (newLeads < target) console.log('Below the daily target: run the finder again tomorrow, or add another provider.');
+  const foreign = countries.filter((c) => c !== 'US');
+  if (foreign.length) console.log(`Leads outside the US in the file (kept from an older run): ${foreign.join(', ')}.`);
+}
+console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}${osmLine ? ` · OpenStreetMap ${osmAdded} leads` : ''}.`);
+if (osmLine) console.log(osmLine);
 const blockedNow = blockedProviders();
 if (blockedNow.length) console.log(`Blocked this run (no further requests): ${blockedNow.join(', ')}.`);
 console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
