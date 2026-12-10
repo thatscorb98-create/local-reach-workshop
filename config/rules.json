@@ -1,5 +1,24 @@
 {
-  "version": "4.0.0",
+  "version": "5.0.0",
+  "channels": {
+    "order": { "call": 100, "form": 90, "email": 80, "social": 60 },
+    "planLimit": 50
+  },
+  "moneyModel": {
+    "doorOffer": "website",
+    "monthlyOffer": "social",
+    "minMonths": 3,
+    "minMonthsWords": "three"
+  },
+  "demoSite": {
+    "url": "https://localreachworkshop.com/demo-cleveland",
+    "note": "Here is one we built for a Cleveland business:",
+    "categories": [
+      "Restaurants", "Cafes", "Barbers", "Salons", "Gyms", "Auto repair", "Plumbers",
+      "Dentists", "Cleaning", "Landscaping", "Tattoo", "Pet care", "Bakeries", "Contractors"
+    ],
+    "placeholder": true
+  },
   "leadQuality": {
     "maxLocations": 5,
     "nameMaxWords": 8,
