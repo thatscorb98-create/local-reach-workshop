@@ -1,21 +1,44 @@
 {
-  "version": "4.0.0",
+  "version": "5.0.0",
+  "note": "The daily email cap is 5 while the ramp state is week1. A higher step is allowed only on evidence: one full day at the current cap, with 0 bounces and 0 complaints, and a human moves the state. The code reads ramp.ceiling and refuses a cap above it. When you move the state up, also set warmup.maxSends to the new step cap, because the warm-up ramp cannot pass the daily cap.",
   "warmup": {
     "enabled": true,
     "startDate": "2026-12-10",
     "startSends": 5,
     "stepSends": 5,
-    "stepDays": 3,
-    "maxSends": 50,
-    "weekdayFloor": 10,
-    "bounceDrop": 10,
+    "stepDays": 7,
+    "maxSends": 5,
+    "weekdayFloor": 5,
+    "bounceDrop": 5,
     "holdDays": 3,
     "holdAfterComplaint": true
   },
   "daily": {
-    "emailCap": 50,
+    "emailCap": 5,
     "callBatch": 20,
     "leadBatch": 50
+  },
+  "ramp": {
+    "state": "week1",
+    "ceiling": 5,
+    "steps": [
+      {
+        "state": "week1",
+        "cap": 5,
+        "gate": "The first step. 4 emails are sent, 0 bounced and 0 complained. Stay here until a full day at 5 ends with 0 bounces and 0 complaints."
+      },
+      {
+        "state": "week2",
+        "cap": 10,
+        "gate": "Move here only after one full day at 5 a day with 0 bounces and 0 complaints. Send 10 a day for a full day."
+      },
+      {
+        "state": "week3",
+        "cap": 20,
+        "gate": "Move here only after one full day at 10 a day with 0 bounces and 0 complaints. The cap stays at 20 or below."
+      }
+    ],
+    "bounceOrComplaint": "Stop the batch at once. Do not count the send. The warm-up then holds sending for 3 days, and the cap does not move up."
   },
   "history": []
 }
