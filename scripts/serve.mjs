@@ -3,6 +3,7 @@
 //
 // The deployed static site has no process to hold a key, so sending happens on
 // your computer (or on the cron host): this script serves the build and adds
+//   GET  /api/leads
 //   GET  /api/sender-status
 //   POST /api/send
 // AgentMail is the default sender, then Resend, then SMTP. Keys stay in .env.
@@ -107,6 +108,17 @@ async function readBody(req) {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+
+  // The real leads are private. The page asks this local server, so no phone
+  // number or address sits in a file the public site serves.
+  if (url.pathname === '/api/leads' && req.method === 'GET') {
+    try {
+      const { leads, storage, fetchedAt } = await loadLeads();
+      return json(res, 200, { leads, storage, fetchedAt: fetchedAt ?? null });
+    } catch (err) {
+      return json(res, 500, { leads: [], error: err instanceof Error ? err.message : 'leads failed' });
+    }
+  }
 
   if (url.pathname === '/api/sender-status' && req.method === 'GET') {
     const log = await readSendLog();
