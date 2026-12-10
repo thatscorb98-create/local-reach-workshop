@@ -22,6 +22,7 @@ import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
 import { assertConfig, leadsConfig, rulesConfig } from '../src/lib/rules';
 import { isUsMarket } from '../src/lib/geo';
 import { topUpFromOsm } from './lib/osm';
+import { topUpFromPhoton } from './lib/photon';
 import { searchQuery, blockedProviders } from './lib/search';
 import type { SearchProvider } from '../src/lib/rules';
 import { dayPlan, type SearchPlan } from '../src/lib/markets';
@@ -82,7 +83,7 @@ const planned = dayPlan(now, limitOverride ?? leadsConfig.maxQueriesPerRun);
 if (dryRun) {
   const countries = [...new Set(planned.map((p) => p.country))];
   const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
-  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.\n`);
+  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')} only. Daily target: ${target} new US leads. Providers, in order: ${rulesConfig.search.order.join(', ')}. The map top-up needs no key either. No network call, no file write.\n`);
   for (const p of planned) console.log(`  [${p.category}] ${p.query}`);
   console.log(`\nStorage: ${storageName()}. Output: ${leadsConfig.output}.`);
   console.log(`Quality rules: config/rules.json (list articles, directories, chains, franchises, lead-gen pages are rejected).`);
@@ -377,29 +378,58 @@ for (const { plan, signal } of runs) {
   }
 }
 
-// Search is polite and a shared machine gets blocked. The open map is the
-// second no-key source: real US businesses with a phone and often a website. It
-// fills the day to the target when search comes up short. It never invents a
-// fact: a shop with no website tag keeps an unknown website.
+// Search is polite and a shared machine gets blocked. Two open map sources fill
+// the day, both keyless. Neither invents a fact: a shop with no website tag
+// keeps an unknown website.
 const dailyTarget = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
+const seenCities = new Set<string>();
+const cities = planned
+  .map((plan) => ({ city: plan.city, state: plan.state ?? '' }))
+  .filter(({ city }) => {
+    if (seenCities.has(city)) return false;
+    seenCities.add(city);
+    return true;
+  });
+const mapFailures: string[] = [];
 let osmAdded = 0;
 let osmLine = '';
 if (dailyTarget > 0 && newLeads < dailyTarget && !allProvidersFailed) {
-  const seenCities = new Set<string>();
-  const cities = planned
-    .map((plan) => ({ city: plan.city, state: plan.state ?? '' }))
-    .filter(({ city }) => {
-      if (seenCities.has(city)) return false;
-      seenCities.add(city);
-      return true;
-    });
   const topUp = await topUpFromOsm(leads, cities, dailyTarget, newLeads, nowIso);
   leads.splice(0, leads.length, ...topUp.leads);
   osmAdded = topUp.added;
   newLeads += osmAdded;
   facts += osmAdded;
-  if (topUp.cities.length) osmLine = `OpenStreetMap: ${osmAdded} new leads (${topUp.cities.join(' · ')}).`;
-  for (const line of topUp.failed) console.warn(`  map top-up failed: ${line}`);
+  mapFailures.push(...topUp.failed);
+  if (topUp.cities.length) {
+    osmLine = `OpenStreetMap: ${osmAdded} new leads (${topUp.cities.join(' · ')}) · ${topUp.boxesAsked} boxes asked, ${topUp.boxesCached} from cache.`;
+  }
+  for (const line of topUp.failed.slice(0, 3)) console.warn(`  map box failed: ${line}`);
+}
+
+// The second keyless source. Photon is an open map search that carries the town
+// name, so the same city check applies. Its records are read once from the open
+// map API for phone and website. Both answers are cached on disk.
+let photonAdded = 0;
+if (dailyTarget > 0 && newLeads < dailyTarget && !allProvidersFailed) {
+  const topUp = await topUpFromPhoton(leads, cities, dailyTarget, newLeads, nowIso);
+  leads.splice(0, leads.length, ...topUp.leads);
+  photonAdded = topUp.added;
+  newLeads += photonAdded;
+  facts += photonAdded;
+  if (topUp.cities.length) console.log(`Photon · OpenStreetMap: ${photonAdded} new leads (${topUp.cities.join(' · ')}).`);
+  for (const line of topUp.failed) console.warn(`  photon failed: ${line}`);
+}
+
+// One clear line when the day is short, with the reason, and the leads found
+// are kept. A lead is never invented to fill the gap.
+let shortLine = '';
+if (dailyTarget > 0 && newLeads < dailyTarget) {
+  const reasons: string[] = [];
+  const notInCity = rejected.get('not in this city') ?? 0;
+  if (notInCity) reasons.push(`${notInCity} search results named another city`);
+  if (mapFailures.length) reasons.push(`map boxes failed (${mapFailures[0]})`);
+  if (!reasons.length) reasons.push('no source returned a new business');
+  shortLine = `Short of the daily target: ${newLeads} of ${dailyTarget} new leads. Reason: ${reasons.join('; ')}.`;
 }
 
 if (facts === 0) {
@@ -431,12 +461,14 @@ console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.
 if (target > 0) {
   const countries = [...new Set(leads.map((l) => l.countryCode ?? ''))].filter(Boolean);
   console.log(`New US leads: ${newLeads} of the daily target ${target}.`);
-  if (newLeads < target) console.log('Below the daily target: run the finder again tomorrow, or add another provider.');
+  if (newLeads < target) console.log(`Below the daily target. ${shortLine}`);
   const foreign = countries.filter((c) => c !== 'US');
   if (foreign.length) console.log(`Leads outside the US in the file (kept from an older run): ${foreign.join(', ')}.`);
 }
-console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}${osmLine ? ` · OpenStreetMap ${osmAdded} leads` : ''}.`);
+console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}${osmAdded ? ` · OpenStreetMap ${osmAdded} leads` : ''}${photonAdded ? ` · Photon ${photonAdded} leads` : ''}.`);
 if (osmLine) console.log(osmLine);
+if (photonAdded) console.log(`Photon · OpenStreetMap: ${photonAdded} new leads.`);
+if (shortLine) console.log(shortLine);
 const blockedNow = blockedProviders();
 if (blockedNow.length) console.log(`Blocked this run (no further requests): ${blockedNow.join(', ')}.`);
 console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
