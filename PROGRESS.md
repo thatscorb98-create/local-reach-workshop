@@ -28,6 +28,12 @@ Updated: stage 2, 2026-12-10.
   `VITE_` names) are set; otherwise the leads file; otherwise empty.
 - Stage 1 kept: scoring page, previews, calls, CSV import, strict check.
 - Docs: this file, `ARCHITECTURE.md`, rewritten `README.md`.
+- Deployed: https://local-reach-workshop-xq2rx6.freebuff.site (production) and
+  https://local-reach-workshop-xq2rx6-preview.freebuff.site (preview).
+- Checked on the live production build: honest empty state, no "Sample data"
+  text, `data/leads.json` served, phone width 390 px with no page overflow.
+- Pushed to https://github.com/thatscorb98-create/local-reach-workshop and a
+  fresh clone was installed and built (`npm install && npm run build`).
 
 ## In progress
 
