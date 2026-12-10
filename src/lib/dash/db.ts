@@ -1,8 +1,40 @@
-// Reads and writes for the dashboard. Reads come from the leads table (or the
-// local leads file when the database is not set up). Writes go to calls, deals
-// and replies. A write that cannot reach the database waits on the phone and is
-// sent again on the next load or sync, so a call outcome is never lost.
+// Reads and writes for the dashboard against the lrw_ tables in the owner's
+// Supabase project. The page never touches another app's tables.
+//
+//   lrw_leads    read; the page may change a lead's status only
+//   lrw_calls    insert
+//   lrw_deals    insert, update; money is stored in cents
+//   lrw_replies  insert, update (handled)
+//
+// A write that cannot reach the database waits on the phone and is sent again
+// on the next load or sync, so a call outcome is never lost.
 import { activeSession, dashConfigured, dashKey, dashUrl, type Session } from './auth';
+
+export const TABLES = {
+  leads: 'lrw_leads',
+  calls: 'lrw_calls',
+  deals: 'lrw_deals',
+  replies: 'lrw_replies',
+  emails: 'lrw_emails',
+} as const;
+
+export interface LeadRow {
+  id: string;
+  business: string;
+  category: string | null;
+  neighborhood: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website_url: string | null;
+  website_status: string | null;
+  score: number | null;
+  reason: string | null;
+  status: string | null;
+  enriched: Record<string, unknown> | null;
+  fetched_at: string | null;
+  updated_at: string | null;
+}
 
 export interface CallRecord {
   id: string;
@@ -17,7 +49,7 @@ export interface DealRecord {
   id: string;
   lead_id: string | null;
   business: string;
-  amount: number;
+  amount_cents: number;
   stage: string;
   note: string | null;
   at: string;
@@ -38,7 +70,6 @@ export interface SentMail {
   id: string;
   subject: string | null;
   sent_at: string | null;
-  status: string;
 }
 
 const PENDING_KEY = 'lrw.pending.v1';
@@ -96,11 +127,21 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export const loadCalls = (): Promise<CallRecord[]> => get<CallRecord[]>('calls?select=*&order=at.desc&limit=500');
-export const loadDeals = (): Promise<DealRecord[]> => get<DealRecord[]>('deals?select=*&order=at.desc&limit=500');
-export const loadReplies = (): Promise<ReplyRow[]> => get<ReplyRow[]>('replies?select=*&order=at.desc&limit=200');
-export const loadSent = (): Promise<SentMail[]> =>
-  get<SentMail[]>('emails?select=id,subject,sent_at,status&status=eq.sent&order=sent_at.desc&limit=300');
+export const loadLeads = (): Promise<LeadRow[]> =>
+  get<LeadRow[]>(`${TABLES.leads}?select=*&order=fetched_at.desc&limit=1000`);
+export const loadCalls = (): Promise<CallRecord[]> => get<CallRecord[]>(`${TABLES.calls}?select=*&order=at.desc&limit=500`);
+export const loadDeals = (): Promise<DealRecord[]> => get<DealRecord[]>(`${TABLES.deals}?select=*&order=at.desc&limit=500`);
+export const loadReplies = (): Promise<ReplyRow[]> => get<ReplyRow[]>(`${TABLES.replies}?select=*&order=at.desc&limit=200`);
+
+// The send log is optional in this project. When the table is absent the two
+// email numbers stay at zero and nothing else breaks.
+export async function loadSent(): Promise<SentMail[]> {
+  try {
+    return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,sent_at&order=sent_at.desc&limit=300`);
+  } catch {
+    return [];
+  }
+}
 
 // Insert or update one row. If the database is not reachable, the write waits
 // on the phone and goes out on the next sync.
@@ -129,6 +170,22 @@ export async function writeRow(
   } catch {
     queue({ id: String(row.id), table, row, update });
     return 'pending';
+  }
+}
+
+// The one change the page may make to a lead: its status.
+export async function writeLeadStatus(leadId: string, status: string): Promise<boolean> {
+  const session = await activeSession().catch(() => null);
+  if (!dashConfigured() || !session) return false;
+  try {
+    const res = await fetch(`${dashUrl()}/rest/v1/${TABLES.leads}?id=eq.${encodeURIComponent(leadId)}`, {
+      method: 'PATCH',
+      headers: { ...(await headers(session)), prefer: 'return=minimal' },
+      body: JSON.stringify({ status, updated_at: new Date().toISOString() }),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
