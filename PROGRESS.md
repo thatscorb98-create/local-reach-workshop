@@ -45,7 +45,22 @@ Call queue page (`/calls` → call queue). Ohio leads come first; other states
 fill the list only when Ohio cannot. Augusta and Macon, Georgia were searched
 because the day plan adds two cities from other states, and that window moves
 every day.
-- **Nothing was sent in stages 12 and 13.** The 8am run sends.
+- **The form channel (stage 13).** `src/lib/forms.ts` and
+`npm run send:forms` find the contact form, fill the fields a person would fill
+(name, email, phone where asked, subject if asked, message), and submit the same
+draft the email gate allows: one proven fact, one price, one ask, the opt-out
+line and the signature, under 150 words. Hard limits live in
+`config/forms.json`: `enabled` is the kill switch, 5 a day, one per business
+ever, 3 minutes between sends. A form with a captcha or other human check is
+skipped, not attempted. A send counts only when the page answers with a success
+signal; a plain 200 is unknown, and a failed attempt is not retried that day.
+Rule test group 29 proves the cap, the gap, the switch, the skip and the
+success test.
+- **One real attempt, no send:** Lakewood Smiles Dentistry. The only form on
+`https://lakewoodsmilesoh.com/` is WPForms with `wpforms[recaptcha]`, so the
+human check rule skipped it at 2026-12-10T06:50Z. Result: `blocked`, 0 sent.
+Nothing else was touched. `public/data/form-log.json` holds the line.
+- **Nothing was sent in stages 12 and 13** apart from the four stage 10 emails.
 
 ## Stage 10 — the first live email batch
 
@@ -64,7 +79,7 @@ every day.
 | --- | --- | --- | --- |
 | 1 | jonah@heartofgoldcle.com | A cleaner look for Heart of Gold | `<010001a25e7d6137-3885857a-d232-44e5-b8d3-7df575b0b545-000000@email.amazonses.com>` |
 | 2 | jmango1919@gmail.com | A cleaner look for Johnny Mango's | `<010001a25e7dd887-7cfa2087-2a09-449a-a6d1-fd8e351bd651-000000@email.amazonses.com>` |
-| 3 | crependrip@gmail.com | A cleaner look for Crepe N' Drip | `<010001a25e7e4fd5-0c15cdb7-2f97-46d5-9d8a-951458ee08ce-000000@email.amazonses.com>` |
+| 3 | crependrip@gmail.com | A cleaner look for Crepe N' Drip | `<010001a25e7e4fd5-0c15cdb7-2f97-46d9-9d8a-951458ee08ce-000000@email.amazonses.com>` |
 | 4 | info@highpointclimbing.com | A cleaner look for High Point Climbing and Fitness | `<010001a25e7ec6b9-09bb582b-75a0-4a9a-8d9b-2a1c58409f74-000000@email.amazonses.com>` |
 
 - **One send was refused by the provider, not by our rules.** `maaloufg78@gmail.com`

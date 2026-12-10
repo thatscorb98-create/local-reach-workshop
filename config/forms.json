@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "enabled": true,
+  "killSwitchNote": "Set enabled to false to stop every form send at once, with no other change.",
+  "dailyCap": 5,
+  "minGapMinutes": 3,
+  "oncePerBusiness": true,
+  "maxWords": 150,
+  "maxPages": 4,
+  "timeoutMs": 15000
+}
