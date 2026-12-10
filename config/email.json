@@ -184,7 +184,7 @@
       "website": "{{noEmail}}A one-page site with your hours, services and a call button would fix this. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a preview with your name on it first.",
       "reviews": "{{noEmail}}I write owner replies to Google reviews. Each one sounds like you and answers the review without arguing. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send three sample replies first.",
       "social": "{{noEmail}}I run social accounts for local shops: two posts a week and comments answered. It is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a one-page plan first.",
-      "design": "{{noEmail}}I do one piece of design work: a simple logo, a colour set and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet first."
+      "design": "{{noEmail}}I do one piece of design work: a simple logo, a colour set and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet."
     },
     "groups": {
       "food": {
@@ -411,6 +411,8 @@
         "label": "auto",
         "categories": [
           "auto",
+          "tire shop",
+          "tyre shop",
           "tire",
           "tyre",
           "mechanic",
