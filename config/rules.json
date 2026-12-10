@@ -109,7 +109,7 @@
   },
   "enrichment": {
     "timeoutMs": 10000,
-    "maxPages": 3,
+    "maxPages": 5,
     "cacheHours": 24,
     "requestGapMs": 1200,
     "paths": ["/", "/contact", "/about"],
