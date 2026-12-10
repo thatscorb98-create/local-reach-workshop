@@ -17,7 +17,7 @@ import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { leadEconomics, emailCost } from '../src/lib/economics';
 import { warmupStatus } from '../src/lib/warmup';
-import { hasVerifiedEmail } from '../src/lib/channels';
+import { dailyPlan, hasVerifiedEmail } from '../src/lib/channels';
 import { readSendLog } from './lib/leadsStore.mjs';
 import type { Lead } from '../src/lib/types';
 
@@ -84,6 +84,10 @@ const selected = queue.filter(({ lead }) => {
   }
   return true;
 });
+
+const plan = dailyPlan(leads);
+console.log(`Today's plan, best channel first: ${plan.label}`);
+console.log(`  call ${plan.counts.call} · form ${plan.counts.form} · email ${plan.counts.email} · social ${plan.counts.social}${plan.counts.none ? ` · no channel ${plan.counts.none}` : ''}\n`);
 
 console.log(`Local Reach Workshop — batch for ${today}`);
 console.log(`Storage: ${storage} · sender: ${cfg.provider ?? 'off (dry run)'}${cfg.available ? ` from ${fromHeader(cfg)}` : ''}`);

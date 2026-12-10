@@ -7,6 +7,7 @@ import { warmupStatus } from '../lib/warmup';
 import { experimentsForSite } from '../lib/experiments';
 import { rulesConfig } from '../lib/rules';
 import { setSheet, todayISO } from '../lib/store';
+import { dailyPlan } from '../lib/channels';
 import { useAppState } from '../lib/useStore';
 import { fmtDate } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -42,8 +43,9 @@ export function TodayPage() {
   const cost = pipeline.reduce((sum, r) => sum + r.economics.costUsd, 0);
   const perLead = pipeline.length ? expected / pipeline.length : 0;
   const costPerLead = pipeline.length ? cost / pipeline.length : 0;
-  const top = ranked.slice(0, 8);
-  const first = top[0];
+  const plan = dailyPlan(state.leads);
+  const top = plan.rows.slice(0, 8);
+  const first = ranked[0];
 
   const next = (() => {
     if (!state.leads.length) return 'Load real leads first: run the finder and the enricher, or import a CSV.';
@@ -61,8 +63,8 @@ export function TodayPage() {
           <div className="eyebrow">Today · {fmtDate(date)}</div>
           <h1>Your desk for {fmtDate(date).split(',')[0]}.</h1>
           <p className="sub">
-            {ranked.length} leads pass the need gate · {emails.length} emails built · {sheet.slots.length} calls on the fixed sheet. Ranked by
-            expected profit, not by how much they need it.
+            {ranked.length} leads pass the need gate · {emails.length} emails built · {sheet.slots.length} calls on the fixed sheet. Today’s plan:{' '}
+            <strong>{plan.label}</strong>. Each lead is worked through the best channel it has.
           </p>
         </div>
         <div className="row">
@@ -189,6 +191,14 @@ export function TodayPage() {
 
       <div className="card" style={{ marginTop: 18 }}>
         <div className="eyebrow">The day, in order</div>
+        <div className="row spread" style={{ marginTop: 8 }}>
+          <span>
+            <strong>0. Today’s plan.</strong>{' '}
+            <span className="small muted">call {plan.counts.call} · form {plan.counts.form} · email {plan.counts.email} · social {plan.counts.social} — each lead on its best channel.</span>
+          </span>
+          <span className="chip">{plan.label}</span>
+        </div>
+        <div className="divider" style={{ margin: '2px 0' }} />
         <div className="stack-sm" style={{ marginTop: 8 }}>
           <div className="row spread">
             <span>
