@@ -14,9 +14,14 @@ import { mailConfig, sendMail, fromHeader } from './lib/mailer.mjs';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
 import { emailEligibility, emailQueue } from '../src/lib/batches';
 import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
+import { assertConfig, rulesConfig } from '../src/lib/rules';
+import { leadEconomics, emailCost } from '../src/lib/economics';
+import { warmupStatus } from '../src/lib/warmup';
+import { readSendLog } from './lib/leadsStore.mjs';
 import type { Lead } from '../src/lib/types';
 
 await loadEnv();
+assertConfig();
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -40,11 +45,26 @@ if (!leads.length) {
   process.exit(0);
 }
 
+const history = await readSendLog();
+const warm = warmupStatus(
+  history
+    .filter((r) => r.ok)
+    .map((r) => ({ leadId: r.leadId, date: r.date, at: r.at, provider: r.provider, kind: r.kind, id: r.providerId })),
+  leads,
+);
+const warmCap = Math.min(emailConfig.daily.emailCap, warm.remaining);
+console.log(`Warm-up: ${warm.note}`);
+if (!dryRun && warm.remaining === 0) {
+  console.log('No sends left in today\'s warm-up step. Nothing was sent.');
+  process.exit(0);
+}
+
 const emailOk = (lead: Lead): boolean => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((lead.email ?? '').trim());
 
 const queue = emailQueue(leads, [], today)
   .filter(({ lead }) => emailOk(lead))
-  .slice(0, limit > 0 ? limit : emailConfig.daily.emailCap);
+  .slice(0, Math.min(limit > 0 ? limit : emailConfig.daily.emailCap, warmCap))
+  .sort((a, b) => leadEconomics(b.lead).expectedProfitUsd - leadEconomics(a.lead).expectedProfitUsd);
 
 const held: { lead: Lead; reasons: string[] }[] = [];
 const selected = queue.filter(({ lead }) => {
@@ -59,7 +79,7 @@ const selected = queue.filter(({ lead }) => {
 
 console.log(`Local Reach Workshop — batch for ${today}`);
 console.log(`Storage: ${storage} · sender: ${cfg.provider ?? 'off (dry run)'}${cfg.available ? ` from ${fromHeader(cfg)}` : ''}`);
-console.log(`${selected.length} email(s) queued · ${emailConfig.daily.emailCap} a day · ${emailConfig.daily.followUpAfterDays}-day follow-up\n`);
+console.log(`${selected.length} email(s) queued · ${warmCap} allowed today (warm-up) · ${emailConfig.daily.followUpAfterDays}-day follow-up · profit order\n`);
 
 if (!selected.length) {
   console.log('Nothing is due today. Leads are contacted, replied, opted out, or waiting for the follow-up date. Nothing was sent.');
@@ -87,12 +107,17 @@ for (const [index, { lead, kind }] of selected.entries()) {
     heldCount++;
     console.log(`  held  ${lead.business} — ${check.failures.join(' ')}`);
     if (storage === 'supabase') {
-      await logEmail({ leadId: lead.id, business: lead.business, to: lead.email, kind, subject: draft.subject, provider: cfg.provider, ok: false, status: 'held', error: check.failures.join(' '), body: draft.body }).catch(() => {});
+      await logEmail({ leadId: lead.id, business: lead.business, to: lead.email, kind, subject: draft.subject, provider: cfg.provider, ok: false, status: 'held', error: check.failures.join(' '), body: draft.body, tokens: draft.modelTokens, offerId: draft.offer.id }).catch(() => {});
     }
     continue;
   }
 
-  console.log(`  ${String(index + 1).padStart(2)}. ${kind === 'follow-up' ? 'follow-up' : 'first'} → ${lead.business} <${lead.email}> · ${draft.offer.label} ${draft.offer.priceLabel}`);
+  const tokens = draft.modelTokens;
+  const cost = emailCost(tokens);
+  const econ = leadEconomics(lead, offer);
+  console.log(
+    `  ${String(index + 1).padStart(2)}. ${kind === 'follow-up' ? 'follow-up' : 'first'} → ${lead.business} <${lead.email}> · ${draft.offer.label} ${draft.offer.priceLabel} · tokens ${tokens} · cost $${cost.toFixed(4)} · expected profit $${econ.expectedProfitUsd.toFixed(2)}`,
+  );
   if (dryRun) continue;
 
   try {
@@ -117,6 +142,14 @@ for (const [index, { lead, kind }] of selected.entries()) {
       status: 'sent',
       body: draft.body,
       at,
+      tokens,
+      costUsd: cost,
+      variant: draft.variant,
+      subjectStyle: draft.subjectStyle,
+      openingStyle: draft.openingStyle,
+      offerId: draft.offer.id,
+      country: lead.countryCode ?? lead.country ?? '',
+      category: lead.category,
     });
     sent++;
   } catch (err) {
@@ -134,6 +167,8 @@ for (const [index, { lead, kind }] of selected.entries()) {
       status: 'held',
       error: message,
       body: draft.body,
+      tokens,
+      offerId: draft.offer.id,
     }).catch(() => {});
   }
 
