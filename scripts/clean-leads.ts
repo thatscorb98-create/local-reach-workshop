@@ -12,14 +12,14 @@
 //     from the address, and the lead stays only when its city matches.
 // A record whose phone, city and source address disagree is never kept.
 //
-// Only a phone from another known state is checked, so a lead that agrees with
-// itself is left alone. A toll-free number fits every state; a fake number goes.
-// Source records are cached on disk (data/osm-record-cache) and the run is
-// serial with a short gap.
+// Every lead of the file is read, not only the Ohio ones, so a wrong state
+// cannot hide behind a missing phone. Source records are cached on disk
+// (data/osm-record-cache) and the run is serial with a short gap.
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadEnv, root } from './lib/env.mjs';
-import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
+import { loadLeads, storageName } from './lib/leadsStore.mjs';
+import { allowShrinkFlag, saveStore, StoreShrinkError, writeJsonAtomic } from './lib/store.mjs';
 import { judgePlace, stateCode, stateForArea, areaCode, isTollFree, looksPlaceholder, type PlaceAction } from '../src/lib/place';
 import type { Lead } from '../src/lib/types';
 
@@ -78,6 +78,8 @@ let unchanged = 0;
 for (const lead of leads) {
   const filed = stateCode((lead.neighborhood ?? '').split(',')[1]);
   const city = (lead.neighborhood ?? '').split(',')[0].trim();
+  // Only a phone can contradict the filed state. A lead with no phone, or with
+  // a phone from the filed state, is left alone and no page is read.
   const phoneState = lead.phone ? stateForArea(areaCode(lead.phone)) : '';
   // A number a person cannot dial is not a phone. It goes; a site or form keeps
   // the lead.
@@ -145,7 +147,7 @@ for (const lead of leads) {
   }
   if (verdict.state !== filed) {
     next.neighborhood = `${verdict.city}, ${verdict.state}`;
-    next.country = next.country ?? 'United States';
+    next.country = verdict.state === 'US' ? next.country : next.country ?? 'United States';
     next.countryCode = 'US';
     corrected.push({ business: lead.business, from: `${city}, ${filed}`, to: next.neighborhood });
   }
@@ -158,12 +160,23 @@ for (const lead of leads) {
 }
 
 if (!dryRun) {
-  await saveLeads(kept, new Date().toISOString());
-  await writeFile(
-    path.join(root, 'data', 'clean-log.json'),
-    `${JSON.stringify({ at: new Date().toISOString(), removed, cleared, corrected, unread }, null, 2)}\n`,
-    'utf8',
-  );
+  // This run removes rows on purpose, so it replaces the list. The guard still
+  // refuses a shrink unless --allow-shrink is passed, and the file is untouched
+  // when it refuses.
+  try {
+    await saveStore(kept, {
+      replace: true,
+      allowShrink: allowShrinkFlag(args),
+      label: 'clean:leads',
+    });
+  } catch (err) {
+    if (err instanceof StoreShrinkError) {
+      console.error(`\n${err.message}`);
+      process.exit(1);
+    }
+    throw err;
+  }
+  await writeJsonAtomic(path.join(root, 'data', 'clean-log.json'), { at: new Date().toISOString(), removed, cleared, corrected, unread });
 }
 
 console.log(`Clean leads: ${leads.length} read · ${kept.length} kept · ${removed.length} removed · ${cleared.length} phones cleared · ${corrected.length} states corrected · ${unchanged} untouched.`);
