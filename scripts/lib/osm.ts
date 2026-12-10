@@ -11,7 +11,8 @@
 //      asks again for the same box.
 //
 // It never invents a fact: a shop without a website tag has an unknown website,
-// not "no website".
+// not "no website". The Overpass boxes are switched off in config/sources.json
+// because they answered 502, 504 and 429 to this machine.
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { rulesConfig } from '../../src/lib/rules';
@@ -19,7 +20,7 @@ import { duplicateReason, normalizeName, normalizePhone } from './leadQuality';
 import { root } from './env.mjs';
 import type { Lead } from '../../src/lib/types';
 
-const USER_AGENT = 'local-reach-workshop/1.0 (lead finder; thatscorb98@gmail.com)';
+const USER_AGENT = 'local-reach-workshop/2.0 (lead finder; thatscorb98@gmail.com)';
 const MAX_ELEMENTS = 200;
 const GRID = 3;
 const ATTEMPT_TIMEOUT_MS = 20_000;
@@ -122,10 +123,13 @@ export function businessFromTags(
   tags: Record<string, string>,
   ref: { type?: string; id?: number },
   city: string,
+  // The trade term a Nominatim query asked for. OSM tags are broad (shop=yes,
+  // amenity=restaurant), so the term gives the category when the tag does not.
+  fallbackCategory?: string,
 ): OsmBusiness | null {
   const name = String(tags.name ?? '').trim();
   if (!name || name.length > 60) return null;
-  const category = tagCategory(tags);
+  const category = tagCategory(tags) ?? fallbackCategory ?? '';
   if (!category) return null;
   if (chainName(name)) return null;
   const town = String(tags['addr:city'] ?? '').trim();
@@ -277,6 +281,7 @@ export async function askOverpass(body: string): Promise<{ json: unknown; endpoi
   throw new Error(deadReason);
 }
 
+// The town's outer box: asked once from Nominatim and kept on disk.
 interface CityBoxes {
   [key: string]: { south: number; west: number; north: number; east: number; fetchedAt: string };
 }
@@ -294,7 +299,6 @@ async function writeJson(file: string, value: unknown) {
   await writeFile(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }
 
-// The town's outer box: asked once from Nominatim and kept on disk.
 export async function cityBounds(city: string, state: string): Promise<{ south: number; west: number; north: number; east: number }> {
   const key = `${normalizeName(city)}|${normalizeName(state)}`;
   const cache = (await readJson<CityBoxes>(GEO_CACHE)) ?? {};
@@ -399,7 +403,6 @@ export async function topUpFromOsm(
   const failed: string[] = [];
   for (const { city, state } of cities) {
     if (added + existingNew >= targetNewLeads) break;
-    if (mapUnavailable()) break;
     let boxes: Box[];
     try {
       boxes = gridOf(city, state, await cityBounds(city, state));
