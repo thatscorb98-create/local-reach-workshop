@@ -5,6 +5,8 @@
     "planLimit": 50
   },
   "search": {
+    "enabled": false,
+    "note": "DuckDuckGo answers this machine with a challenge page (HTTP 202), so the search layer is off. Nominatim is the source that works.",
     "order": ["ddg", "tavily", "bing"],
     "resultsPerPage": 20,
     "delayMinMs": 1500,
@@ -89,7 +91,11 @@
       "olive garden", "red lobster", "outback", "texas roadhouse", "buffalo wild wings", "panda express", "five guys",
       "shake shack", "panera", "tim hortons", "second cup", "boston pizza", "the keg", "nando's", "pret a manger",
       "greggs", "wagamama", "pizza express", "harvester", "toby carvery", "spoons", "wethers", "costa coffee",
-      "caffe nero", "boost juice", "grill'd", "the coffee club", "hell pizza", "domino's"
+      "caffe nero", "boost juice", "grill'd", "the coffee club", "hell pizza", "domino's",
+      "petco", "pet smart", "petsmart", "pet supplies plus", "family dollar", "dollar general", "dollar tree",
+      "marshalls", "tj maxx", "ross dress", "ulta", "sally beauty", "harbor freight", "menards", "meijer",
+      "giant eagle", "heinen", "save a lot", "dave's market", "sherwin williams", "advance auto", "autozone",
+      "o'reilly auto", "napa auto", "discount tire", "goodyear", "tuffy", "midas", "speedway", "getgo"
     ],
     "franchiseWords": ["franchise", "franchising", "locations across", "find a location", "our locations", "store locator"],
     "genericInboxPrefixes": ["info", "contact", "hello", "admin", "sales", "office", "support", "team", "enquiries", "enquiry", "reception", "bookings"],
