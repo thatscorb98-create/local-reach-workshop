@@ -1,0 +1,64 @@
+{
+  "version": "1.0.0",
+  "note": "Sources that answer for one city by design. All are keyless.",
+  "nominatim": {
+    "enabled": true,
+    "minGapMs": 1100,
+    "limit": 50,
+    "terms": [
+      "barber",
+      "hair salon",
+      "nail salon",
+      "dog groomer",
+      "pet store",
+      "cafe",
+      "coffee shop",
+      "bakery",
+      "deli",
+      "restaurant",
+      "pizza",
+      "auto repair",
+      "tire shop",
+      "dentist",
+      "chiropractor",
+      "plumber",
+      "electrician",
+      "roofer",
+      "landscaper",
+      "dry cleaner",
+      "laundromat",
+      "gym",
+      "martial arts",
+      "tattoo",
+      "florist",
+      "hardware store"
+    ]
+  },
+  "directory": {
+    "enabled": true,
+    "minGapMs": 1500,
+    "pages": 2,
+    "providers": [
+      { "id": "bbb", "url": "https://www.bbb.org/us/oh/{citySlug}/category/{termSlug}" },
+      { "id": "chamber", "url": "https://www.chamberofcommerce.com/united-states/ohio/{citySlug}/{termSlug}" },
+      { "id": "yellowpages", "url": "https://www.yellowpages.com/search?search_terms={termSlug}&geo_location_terms={city}%2C+OH&page={page}" }
+    ]
+  },
+  "cityAliases": {
+    "Cleveland": [
+      "Cleveland Heights",
+      "East Cleveland",
+      "Euclid",
+      "Garfield Heights",
+      "Lakewood",
+      "Maple Heights",
+      "Parma",
+      "Shaker Heights",
+      "South Euclid",
+      "Warrensville Heights",
+      "Bedford",
+      "Brook Park",
+      "Middleburg Heights"
+    ]
+  }
+}
