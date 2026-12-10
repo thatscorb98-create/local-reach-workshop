@@ -71,16 +71,24 @@ function blockedDomain(host: string): boolean {
 // held it must be on the business's own site. Personal mailboxes are accepted
 // only from that same site. Directory, booking, review and web-design domains
 // are always rejected.
-export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'website'>, sourceUrl: string): EmailInfo {
+export function verifyEmail(
+  rawEmail: string,
+  lead: Pick<Lead, 'business' | 'website'>,
+  sourceUrl: string,
+  alsoOn?: string,
+): EmailInfo {
   const email = String(rawEmail ?? '').trim().toLowerCase();
   const site = domainOf(lead);
   const source = registrableDomain(hostOf(sourceUrl));
+  // A site often redirects to its own second domain (westparkanimalhospital.com
+  // answers at wpahcle.com). The page still belongs to the business.
+  const extra = alsoOn ? registrableDomain(hostOf(alsoOn)) : '';
   const emailDomain = email.split('@')[1] ?? '';
   const base: EmailInfo = { address: email, status: 'unverified', reason: '', sourceUrl };
 
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return { ...base, reason: 'Not a valid address.' };
   if (!site) return { ...base, reason: 'The lead has no own website to check against.' };
-  if (source !== site) return { ...base, reason: 'The page is not on the business\'s own site.' };
+  if (source !== site && (!extra || source !== extra)) return { ...base, reason: 'The page is not on the business\'s own site.' };
   if (blockedDomain(emailDomain)) return { ...base, reason: `Email domain ${emailDomain} belongs to a directory, booking site or web builder.` };
   if (personalHints.some((h) => emailDomain.includes(h))) {
     const local = email.split('@')[0] ?? '';
@@ -89,7 +97,7 @@ export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'web
     }
     return { ...base, status: 'verified', reason: 'Personal mailbox found on the business\'s own site.' };
   }
-  if (registrableDomain(emailDomain) === site) {
+  if (registrableDomain(emailDomain) === site || (extra && registrableDomain(emailDomain) === extra)) {
     return { ...base, status: 'verified', reason: 'Email domain matches the business website.' };
   }
   if (domainMatchesName(emailDomain, lead.business)) {
