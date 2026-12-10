@@ -6,10 +6,12 @@
 config/leads.json + config/rules.json
         │  markets rotate by day, 3 a day, denylist skipped
         ▼
-scripts/find-leads.ts ── Tavily /search ──► scripts/lib/leadQuality.ts
-        │                                   one business only: no listicles,
-        │                                   chains, franchises, directories,
-        │                                   lead-gen or generic page names
+scripts/find-leads.ts ── scripts/lib/search.ts ──► scripts/lib/leadQuality.ts
+        │   providers in config order: ddg (html + lite), tavily (key only),
+        │   bing. One request at a time, 1.5-2 s gap, 3 tries, hard stop on a
+        │   block. Every result keeps the provider that found it.
+        │   one business only: no listicles, chains, franchises, directories,
+        │   lead-gen or generic page names, and the result must name its city
         ▼
 leads (own domain / listing / phone, source URLs, country + currency)
         │
@@ -25,12 +27,14 @@ public/data/leads.json  or  Supabase public.leads
         ▼
 src/lib/scoring.ts     score, best offer, local price and floor
 src/lib/economics.ts   expected profit, cost per lead
-src/lib/channels.ts    email trust, channel order, day plan
+src/lib/observation.ts one stored fact per email, or a named hold
+src/lib/channels.ts    channel order, call sheet capacity, day plan
+src/lib/batches.ts     plan rows → email queue, eligibility, hold reason
 src/lib/callsheet.ts   fixed 20, fills, swaps, ticks, queue
 src/lib/warmup.ts      5 → 50 ramp, bounce hold, weekday floor
         │
         ▼
-scripts/run-batch.ts   profit order, warm-up cap, strict check, delay
+scripts/run-batch.ts   plan, profit order, warm-up cap, strict check, delay
         │                     │
         │                     └── AgentMail (default) / Resend / SMTP
         ▼
@@ -57,32 +61,39 @@ scoring, drafts, eligibility and sheet rules. The browser imports them directly.
 `scripts/find-leads.ts` / `enrich-leads.ts` import `src/lib/rules.ts` and the
 quality filter, so the scheduler and the site cannot disagree.
 
+The day has one plan. `dailyPlan()` gives each lead the best channel it really
+has, stops the call channel at the fixed sheet (20), and lets a lead spill to its
+next channel. A call is only planned for a lead at or above the call sheet warm
+bar. `planFor()` adds the email rules, and `emailQueue()` is exactly the plan's
+email rows, so the counts the batch prints are the rows it works.
+
 ## Rules and config
 
 | File | Holds |
 | --- | --- |
-| `config/rules.json` | lead-quality patterns and chain list, channel order, money model, demo site, call sheet, enrichment, economics, market rotation + denylist, learning, sender limits |
+| `config/rules.json` | lead-quality patterns and chain list, search providers and limits, call sheet, enrichment, economics, market rotation + denylist, learning, sender limits |
 | `config/limits.json` | warm-up ramp, daily caps |
 | `config/leads.json` | markets (country, currency, cities), categories, search phrases, directory hosts |
 | `config/scoring.json` | weights, presets, scales, bands, thresholds |
 | `config/offers.json` | offers, prices for USD/CAD/GBP/EUR/AUD/NZD, floor share, rule order |
-| `config/email.json` | sender, opt-out, templates, reply lines, strict check, follow-up wait |
+| `config/email.json` | sender, opt-out, templates, strict check, follow-up wait |
 | `config/experiments.json` | active winners and the learning log |
 
 `src/lib/rules.ts` exports the typed configs, pricing helpers and
 `configIssues()`. It checks pairs such as the hot band vs the call-sheet
 threshold, warm band vs fallback threshold, sheet size vs daily call batch, the
 two daily email caps, the two follow-up waits, the warm-up top vs the daily cap,
-market codes vs the denylist, a price + symbol for every currency, the channel
-order and the monthly minimum. A conflict throws `ConfigConflictError` with both
-settings; the app shows a stop page with both names and values. `assertConfig()`
-runs at the start of every script. `scripts/rules-test.ts` runs in the build.
+market codes vs the denylist, and a price + symbol for every currency. A
+conflict throws `ConfigConflictError` with both settings; the app shows a stop
+page with both names and values. `assertConfig()` runs at the start of every
+script. The rule test runs in the build: `scripts/rules-test.ts` loads parts a,
+b and c through `scripts/lib/testKit.ts`.
 
 ## Where the keys live
 
 | Key | Where | Reaches the browser? |
 | --- | --- | --- |
-| `TAVILY_API_KEY` | `.env`, finder only | no |
+| `TAVILY_API_KEY` | `.env`, finder only, optional | no |
 | `AGENTMAIL_API_KEY`, `AGENTMAIL_INBOX_ID` | `.env`, sender and local API | no |
 | `RESEND_API_KEY`, `SMTP_*` | `.env`, sender only | no |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `.env`, scripts only | no |
@@ -95,9 +106,9 @@ keys on the server.
 ## Storage
 
 - Browser: `localStorage` key `lrw.state.v2` — leads, weights, notes, builds,
-  send records, call ticks, call log, form log, daily sheets (slots + events).
+  send records, call ticks, call log, daily sheets (slots + events).
 - Local mode: `public/data/leads.json`, `data/send-log.jsonl`,
-  `data/manual-sends.jsonl`, `data/enrich-cache.json`, `reports/weekly.md`.
+  `data/enrich-cache.json`.
 - Supabase mode: `leads` and `emails` for scripts; the site reads `leads` with
   the anon key. Notes, previews and the sheet log remain local.
 
@@ -131,22 +142,23 @@ src/lib/rules.ts         typed config, pricing, conflict validator
 src/lib/markets.ts       day plan: 3 markets, rotating cities and categories
 src/lib/scoring.ts       score, best offer, ranked offers, local price
 src/lib/economics.ts     expected profit, cost per lead
+src/lib/observation.ts   stored page facts -> one observation, or a named hold
 src/lib/channels.ts      email trust, channel order (call/form/email/social), day plan
+src/lib/batches.ts       plan, email queue, eligibility, hold reason
 src/lib/replies.ts       reply flags (price, call) and a short draft answer
 src/lib/report.ts        weekly table and markdown for reports/weekly.md
 src/lib/callsheet.ts     fixed sheet, fills, swaps, ticks, queue
 src/lib/callprofile.ts   profile script, background, objections
 src/lib/warmup.ts        ramp, bounce hold, weekday floor
 src/lib/experiments.ts   send buckets, 30-send learning, before/after log
+scripts/lib/search.ts       search providers, serial requests, parsers
 scripts/lib/leadQuality.ts  real-business filter and dedupe
 scripts/lib/enrich.ts       robots check, plain fetch, HTML extraction
 scripts/find-leads.ts       search -> filter -> merge -> save
 scripts/enrich-leads.ts     site fetch -> facts -> pages -> cache
-scripts/run-batch.ts        cron sender
-scripts/sync-inbox.ts       replies -> flags -> draft, bounces, opt-outs
-scripts/report.ts           weekly table -> reports/weekly.md
-scripts/nightly-summary.ts  one day, same numbers
+scripts/run-batch.ts        cron sender, prints every email on a dry run
 scripts/learn.ts            weekly learner
-scripts/rules-test.ts       one lead through every rule (build gate)
-supabase/schema.sql         tables, RLS, anon SELECT, stage 4 columns
+scripts/lib/testKit.ts      shared state for the rule test
+scripts/rules-test.ts       loads the three rule-test parts (build gate)
+supabase/schema.sql         tables, RLS, anon SELECT, stage 3 columns
 ```
