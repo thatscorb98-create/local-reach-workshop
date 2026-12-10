@@ -1,6 +1,8 @@
 // Lead and send-log storage.
 // Supabase (service role) when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set,
-// otherwise public/data/leads.json plus data/send-log.jsonl.
+// otherwise data/leads.json plus data/send-log.jsonl. The leads file is private
+// on purpose: real phone numbers and addresses must never sit in the public
+// folder, so the site reads them through the local server, not as a download.
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readJson, root, value } from './env.mjs';
@@ -19,7 +21,7 @@ export function storageName() {
 
 async function leadsPath() {
   const cfg = await readJson('config/leads.json', {});
-  return path.join(root, cfg.output ?? 'public/data/leads.json');
+  return path.join(root, cfg.output ?? 'data/leads.json');
 }
 
 async function supabaseFetch(query, init = {}) {
@@ -48,7 +50,12 @@ export async function loadLeads() {
     const rows = await res.json();
     return { leads: rows.filter((r) => r && r.business).map(rowToLead), storage: 'supabase', fetchedAt: undefined };
   }
-  const file = await readJson('public/data/leads.json', { leads: [] });
+  let file = { leads: [] };
+  try {
+    file = JSON.parse(await readFile(await leadsPath(), 'utf8'));
+  } catch {
+    // No local file yet: the site shows nothing rather than invented rows.
+  }
   const leads = Array.isArray(file.leads) ? file.leads.filter((l) => l && l.id && l.business) : [];
   return { leads, storage: 'file', fetchedAt: file.fetchedAt ?? undefined };
 }
