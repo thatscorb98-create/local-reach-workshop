@@ -69,7 +69,7 @@ export interface ReplyRow {
 export interface SentMail {
   id: string;
   subject: string | null;
-  sent_at: string | null;
+  at: string | null;
 }
 
 const PENDING_KEY = 'lrw.pending.v1';
@@ -137,7 +137,7 @@ export const loadReplies = (): Promise<ReplyRow[]> => get<ReplyRow[]>(`${TABLES.
 // email numbers stay at zero and nothing else breaks.
 export async function loadSent(): Promise<SentMail[]> {
   try {
-    return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,sent_at&order=sent_at.desc&limit=300`);
+    return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,at&order=at.desc&limit=300`);
   } catch {
     return [];
   }
@@ -160,7 +160,7 @@ export async function writeRow(
     return 'pending';
   }
   try {
-    const res = await fetch(`${dashUrl()}/rest/v1/${table}${update ? `?id=eq.${encodeURIComponent(String(row.id))}` : ''}`, {
+    const res = await fetch(`${dashUrl()}/rest/v1/${TABLES[table]}${update ? `?id=eq.${encodeURIComponent(String(row.id))}` : ''}`, {
       method: update ? 'PATCH' : 'POST',
       headers: { ...(await headers(session)), prefer: 'resolution=ignore-duplicates,return=minimal' },
       body: JSON.stringify(row),
@@ -206,7 +206,7 @@ export async function flushPending(): Promise<number> {
   for (const write of list) {
     try {
       const res = await fetch(
-        `${dashUrl()}/rest/v1/${write.table}${write.update ? `?id=eq.${encodeURIComponent(write.id)}` : ''}`,
+        `${dashUrl()}/rest/v1/${TABLES[write.table]}${write.update ? `?id=eq.${encodeURIComponent(write.id)}` : ''}`,
         {
           method: write.update ? 'PATCH' : 'POST',
           headers: { ...(await headers(session)), prefer: 'resolution=ignore-duplicates,return=minimal' },
