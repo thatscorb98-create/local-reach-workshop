@@ -122,13 +122,14 @@ export function HowItWorksPage() {
           <ul className="small" style={{ marginTop: 8, paddingLeft: 18 }}>
             <li>The business name is in the first two lines.</li>
             <li>One specific observation comes from this lead’s data: reviews, rating, site status or last social post.</li>
-            <li>The offer is the one the rule picks, and the price matches that offer.</li>
+            <li>The offer is the one the rule picks, and the price matches that offer, in USD.</li>
             <li>The sender name, business and email are exact.</li>
             <li>The opt-out line is exact: “{emailConfig.optOut}”</li>
             <li>The subject is not all caps, has at most {emailConfig.checks.maxExclamation} exclamation mark, and is under {emailConfig.checks.subjectMaxLength} characters.</li>
             <li>No banned hype words: {emailConfig.checks.bannedWords.join(', ')}.</li>
             <li>Under {emailConfig.checks.maxWords} words.</li>
             <li>Exactly one clear ask (one question mark).</li>
+            <li>No currency other than the dollar.</li>
           </ul>
           <p className="small muted" style={{ marginTop: 8 }}>
             If a draft fails any line, it is held. A held draft can be regenerated, but it cannot be sent. Rules and the banned word list
@@ -154,7 +155,8 @@ export function HowItWorksPage() {
           <div className="eyebrow">6 · Data rules</div>
           <ul className="small" style={{ marginTop: 8, paddingLeft: 18 }}>
             <li>There is no sample data in this app. If nothing is loaded, the pages say “no leads loaded yet” and show how to load real leads.</li>
-            <li><span className="mono">npm run find:leads</span> searches with Tavily and writes only facts from the results: name, area, site, phone, email, rating, review count and the source URL.</li>
+            <li><span className="mono">npm run find:leads</span> searches through a provider layer — DuckDuckGo first, Tavily only when a key is set, Bing last — so no key is needed, and writes only facts from the results: name, area, site, phone, email, rating, review count and the source URL. When search comes up short it adds real businesses from OpenStreetMap for the planned city.</li>
+            <li>Only United States markets are searched. Every price is USD.</li>
             <li>Every lead keeps its source links, shown on the detail view as “Where this came from”. A field that was not in the source stays empty.</li>
             <li>Your imports, notes, weights and built previews stay in this browser. Lead facts and send history live in Supabase when it is configured, otherwise in <span className="mono">public/data/leads.json</span>.</li>
             <li>Emails are only sent to a lead’s email on file. Nothing is sent by the build, page load, or tests.</li>
