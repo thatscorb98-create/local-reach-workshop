@@ -16,8 +16,8 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function miles(n: number): string {
-  return `${n.toFixed(1)} mi`;
+export function miles(n?: number): string {
+  return typeof n === 'number' && Number.isFinite(n) ? `${n.toFixed(1)} mi` : 'distance unknown';
 }
 
 export function download(filename: string, text: string, type = 'text/plain;charset=utf-8') {
