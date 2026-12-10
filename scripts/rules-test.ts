@@ -6,10 +6,12 @@
 // rules-test-d (variety, seven day rotation, fixture gate), rules-test-e (the
 // owner's call list text and CSV), rules-test-f (the form channel), rules-test-g
 // (one demo per trade group), rules-test-h (the offer answers the fact, and an
-// unmatched category gets no draft), rules-test-i (proof of a form submit),
+// unmatched category gets no draft), rules-test-i (proof of a form submit) and
 // rules-test-j (a lead's city, state and phone must agree), rules-test-k (a
-// town name in two states is resolved by the source address state) and
-// rules-test-l (the daily cap follows the ramp, and a bounce stops the batch).
+// town name in two states is resolved by the source address state),
+// rules-test-l (the daily cap follows the ramp, and a bounce stops the batch),
+// rules-test-m (the junk gate and the subject place rule) and rules-test-n (the
+// store write is atomic and cannot shrink without --allow-shrink).
 import { passes } from './lib/testKit';
 import './rules-test-a';
 import './rules-test-b';
@@ -23,6 +25,8 @@ import './rules-test-i';
 import './rules-test-j';
 import './rules-test-k';
 import './rules-test-l';
+import './rules-test-m';
+import './rules-test-n';
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);
