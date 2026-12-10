@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Lead } from '../lib/types';
 import { genericInbox, offerEvidence, scoreLead, websiteLabel } from '../lib/scoring';
-import { addNote, setLeadStatus } from '../lib/store';
+import { addNote, markBounced, markReplied, setDoNotContact, setLeadStatus } from '../lib/store';
+import { emailsDueLabel } from '../lib/outreach';
 import { fmtDateTime, miles } from '../lib/format';
 import { navigate } from '../lib/router';
 import { BuildDeliverableModal } from './BuildDeliverableModal';
@@ -13,8 +14,11 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
   const result = scoreLead(lead);
   const offer = result.bestOffer;
   const builds = lead.builds ?? [];
+  const sources = lead.sources ?? [];
+  const g = lead.google;
+  const social = lead.social;
 
-  function saveNote() {
+  function savePlaceholderNote() {
     if (!note.trim()) return;
     addNote(lead.id, note.trim());
     setNote('');
@@ -27,11 +31,12 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
           <div>
             <div className="row tight" style={{ marginBottom: 6 }}>
               <span className="chip">{lead.category}</span>
-              {lead.source === 'sample' ? <span className="chip warn">Sample data</span> : <span className="chip">{lead.source}</span>}
+              <span className="chip">{lead.source === 'search' ? 'found by search' : lead.source}</span>
             </div>
             <h2>{lead.business}</h2>
             <p className="small muted" style={{ marginTop: 3 }}>
-              {lead.neighborhood} · {miles(lead.distanceMiles)} from base
+              {lead.neighborhood}
+              {typeof lead.distanceMiles === 'number' ? ` · ${miles(lead.distanceMiles)} from base` : ''}
             </p>
           </div>
           <div style={{ display: 'grid', gap: 8, justifyItems: 'end' }}>
@@ -97,6 +102,37 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
           </section>
 
           <section>
+            <div className="section-label">Outreach</div>
+            <div className="card tight stack-sm">
+              <div className="row spread">
+                <span className="small muted">Contacted</span>
+                <span className="small">
+                  {lead.contactedAt ? `Yes, ${fmtDateTime(lead.contactedAt)}` : 'No'}
+                  {lead.lastSentAt ? <span className="muted"> (last email {fmtDateTime(lead.lastSentAt)})</span> : null}
+                </span>
+              </div>
+              <div className="row spread">
+                <span className="small muted">Replies</span>
+                <span className="small">{lead.repliedAt ? `Yes, ${fmtDateTime(lead.repliedAt)}` : 'No reply recorded'}</span>
+              </div>
+              <div className="row spread">
+                <span className="small muted">Follow-ups used</span>
+                <span className="small">
+                  {lead.followUps ?? 0} of 1
+                  {lead.followUps ? '' : ` · ${emailsDueLabel(lead)}`}
+                </span>
+              </div>
+              <div className="row spread">
+                <span className="small muted">Bounce / opt-out</span>
+                <span className="small">
+                  {lead.bouncedAt ? `Bounced ${fmtDateTime(lead.bouncedAt)}` : lead.doNotContact || lead.status === 'opted_out' ? 'Opted out / do not contact' : 'None recorded'}
+                </span>
+              </div>
+              {lead.status !== 'new' ? <span className="small muted">Status: {lead.status.replace('_', ' ')}</span> : null}
+            </div>
+          </section>
+
+          <section>
             <div className="section-label">How to reach them</div>
             <div className="card tight stack-sm">
               <div className="row spread">
@@ -118,30 +154,57 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
                 <span className="small muted">Website</span>
                 <span className="small" style={{ textAlign: 'right' }}>
                   {websiteLabel(lead)}
-                  {lead.website.url && lead.website.status !== 'broken' ? <span className="mono" style={{ display: 'block' }}>{lead.website.url}</span> : null}
+                  {lead.website.url ? <span className="mono" style={{ display: 'block' }}>{lead.website.url}</span> : null}
                 </span>
               </div>
               <div className="row spread">
                 <span className="small muted">Address</span>
-                <span className="small" style={{ textAlign: 'right' }}>{lead.address}</span>
+                <span className="small" style={{ textAlign: 'right' }}>{lead.address ?? 'not in the source'}</span>
               </div>
               <div className="row spread">
                 <span className="small muted">Hours listed</span>
-                <span className="small">{lead.hoursListed ? 'Yes' : 'No'}</span>
+                <span className="small">{lead.hoursListed === true ? 'Yes' : lead.hoursListed === false ? 'No' : 'not in the source'}</span>
               </div>
               <div className="row spread">
                 <span className="small muted">Social</span>
                 <span className="small" style={{ textAlign: 'right' }}>
-                  {lead.social.platforms.length ? `${lead.social.platforms.join(', ')} · last post ${lead.social.lastPostDays ?? '?'} days ago` : 'no profiles found'}
+                  {!social.known
+                    ? 'not in the source'
+                    : social.platforms.length
+                      ? `${social.platforms.join(', ')} · last post ${social.lastPostDays ?? 'date unknown'}`
+                      : 'no profiles found'}
                 </span>
               </div>
               <div className="row spread">
                 <span className="small muted">Google</span>
                 <span className="small" style={{ textAlign: 'right' }}>
-                  {lead.google.rating.toFixed(1)} stars · {lead.google.reviews} reviews · {lead.google.photos} photos
+                  {typeof g.rating === 'number' ? `${g.rating.toFixed(1)} stars` : 'rating not in the source'}
+                  {' · '}
+                  {typeof g.reviews === 'number' ? `${g.reviews} reviews` : 'review count not in the source'}
+                  {typeof g.photos === 'number' ? ` · ${g.photos} photos` : ''}
                 </span>
               </div>
             </div>
+          </section>
+
+          <section>
+            <div className="section-label">Where this came from</div>
+            {sources.length ? (
+              <div className="card tight stack-sm">
+                {sources.map((s) => (
+                  <div key={s.url} className="small">
+                    <a href={s.url} target="_blank" rel="noreferrer">
+                      {s.title || s.url}
+                    </a>
+                    <span className="mono" style={{ display: 'block', overflowWrap: 'anywhere' }}>{s.url}</span>
+                    <span className="muted">seen {fmtDateTime(s.seenAt)}</span>
+                  </div>
+                ))}
+                <span className="small muted">Lead fetched {fmtDateTime(lead.fetchedAt)}. Fields that were not in these results are left empty on purpose.</span>
+              </div>
+            ) : (
+              <p className="small muted">No source URL on this lead{sources ? '' : ''}. CSV leads keep the file you imported as their source.</p>
+            )}
           </section>
 
           <section>
@@ -150,15 +213,18 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
               <button className="btn sm" onClick={() => setLeadStatus(lead.id, 'new')} disabled={lead.status === 'new'}>
                 New
               </button>
-              <button className="btn sm" onClick={() => setLeadStatus(lead.id, 'contacted')} disabled={lead.status === 'contacted'}>
-                Mark contacted
+              <button className="btn sm" onClick={() => markReplied(lead.id)} disabled={lead.status === 'replied'}>
+                Replied
               </button>
-              <button className="btn sm danger" onClick={() => setLeadStatus(lead.id, 'opted_out')} disabled={lead.status === 'opted_out'}>
+              <button className="btn sm" onClick={() => markBounced(lead.id)} disabled={lead.status === 'bounced'}>
+                Bounced
+              </button>
+              <button className="btn sm danger" onClick={() => setDoNotContact(lead.id, true)} disabled={lead.status === 'opted_out'}>
                 Do not contact
               </button>
             </div>
             <p className="small muted" style={{ marginTop: 6 }}>
-              “Do not contact” and “contacted” leads never enter an email batch.
+              Replied, bounced and do-not-contact leads never enter an email batch. A reply cancels the follow-up.
             </p>
           </section>
 
@@ -179,7 +245,7 @@ export function LeadDetail({ lead, onClose }: { lead: Lead; onClose: () => void 
                 <p className="small muted">No notes yet.</p>
               )}
               <textarea className="textarea" placeholder="What you learned on the call" value={note} onChange={(e) => setNote(e.target.value)} />
-              <button className="btn sm" onClick={saveNote} disabled={!note.trim()}>
+              <button className="btn sm" onClick={savePlaceholderNote} disabled={!note.trim()}>
                 Add note
               </button>
             </div>
