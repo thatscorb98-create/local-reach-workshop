@@ -1,4 +1,4 @@
-import type { AppState, BuildRecord, CallLogEntry, Lead, LeadStatus, OutreachInfo, SheetState, Weights } from './types';
+import type { AppState, BuildRecord, CallLogEntry, FormLogEntry, Lead, LeadStatus, OutreachInfo, SheetState, Weights } from './types';
 import { scoringConfig } from './scoring';
 
 const STORAGE_KEY = 'lrw.state.v2';
@@ -19,6 +19,7 @@ export function defaultState(): AppState {
     outreach: {},
     sheets: {},
     callLog: {},
+    formLog: {},
     loadStatus: 'idle',
   };
 }
@@ -51,6 +52,7 @@ function normalize(saved: Partial<AppState>): AppState {
     outreach: saved.outreach ?? {},
     sheets: saved.sheets ?? {},
     callLog: saved.callLog ?? {},
+    formLog: saved.formLog ?? {},
   };
 }
 
@@ -124,7 +126,7 @@ export function markBounced(id: string) {
 }
 
 export function setDoNotContact(id: string, value: boolean) {
-  updateLead(id, { status: value ? 'opted_out' : 'new', doNotContact: value });
+  updateLead(id, { doNotContact: value, status: value ? 'opted_out' : 'new' });
 }
 
 export function addNote(id: string, text: string) {
@@ -164,6 +166,7 @@ export function markSent(records: AppState['sent']) {
     });
     const outreach: Record<string, OutreachInfo> = { ...s.outreach };
     for (const record of records) {
+      const lead = leads.find((l) => l.id === record.leadId);
       const prev = outreach[record.leadId] ?? { leadId: record.leadId, sends: 0, followUps: 0 };
       outreach[record.leadId] = {
         ...prev,
@@ -172,7 +175,6 @@ export function markSent(records: AppState['sent']) {
         sends: prev.sends + 1,
         followUps: prev.followUps + (record.kind === 'follow-up' ? 1 : 0),
         lastProvider: record.provider,
-        lastSubject: record.subject ?? prev.lastSubject,
       };
     }
     return { ...s, leads, outreach, sent: [...s.sent, ...records] };
@@ -195,6 +197,10 @@ export function setCallNote(date: string, leadId: string, note: string) {
 
 export function setSheet(date: string, sheet: SheetState) {
   update((s) => ({ ...s, sheets: { ...s.sheets, [date]: sheet } }));
+}
+
+export function addFormLog(leadId: string, entry: FormLogEntry) {
+  update((s) => ({ ...s, formLog: { ...s.formLog, [leadId]: [...(s.formLog[leadId] ?? []), entry] } }));
 }
 
 export function addCallLog(leadId: string, entry: CallLogEntry) {

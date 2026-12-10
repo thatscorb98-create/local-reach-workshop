@@ -1,6 +1,7 @@
 import type { EmailCheck, EmailDraft, EmailKind, Lead } from './types';
 import { emailConfig, scoreLead, scoringConfig } from './scoring';
 import { buildDraft, buildFollowUpDraft, checkEmail } from './emails';
+import { hasVerifiedEmail } from './channels';
 
 export interface EmailRow {
   lead: Lead;
@@ -44,7 +45,8 @@ export function emailEligibility(lead: Lead, now = new Date()): string | null {
   if (lead.doNotContact || lead.status === 'opted_out') return 'Do not contact';
   if (lead.status === 'replied') return 'Replied — no more email';
   if (lead.status === 'bounced') return 'Bounced';
-  if (!lead.email?.trim()) return 'No email';
+  if (!lead.email?.trim()) return 'No email — call or use the form instead';
+  if (!hasVerifiedEmail(lead)) return 'Email not verified — kept out of the sending pool';
   const sends = sendsFor(lead);
   if (sends >= 2) return 'Two emails already sent';
   if (sends === 1) {
