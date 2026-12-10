@@ -1,163 +1,162 @@
 # Progress
 
-Newest stage on top. One line per older stage. The full text of stages 1 to 6 is
-in `PROGRESS-ARCHIVE.md`.
+Updated: stage 8, 2026-12-10.
 
-## Stage 13 — proven faults only, a full call list, and a wider trade mix
+## Stage 8 (this round)
 
-- **Variety is driven by config (stage 11).** `config/email.json` holds eight
-trade groups (food, personal, fitness, pet, home, retail, health, auto), each
-with three openings, three offers priced from `config/offers.json`, and the
-three shared asks. The pick is deterministic: trade group, then the lead facts,
-then a seven day rotation that keeps two emails in the same group apart in
-opening, offer, observation, ask and subject. 3 x 3 x 3 x 9 = 243 combinations
-per group, 1,944 in total. Rule test group 25 proves the rotation and fails a
-shared pick or subject.
-- **Observations come from a menu of stored facts.** Nine proven observations
-ranked strongest first; the drafts say the one the rotation picked, not always
-the strongest. Follow-ups keep the older single template.
-- **The trade mix is wider (stage 12).** `config/sources.json` lists the eight
-trade groups; `src/lib/markets.ts` gives every city eight searches across all
-groups, and the start of the list moves with the day and with the city. Food no
-longer fills a run.
-- **The finder aims at email rows.** A lead counts only when it carries an email
-or a contact form. Each city is worked until it has 12 email-ready leads, then
-the run moves on, and the finder prints kept, email-ready, email and form for
-every trade group.
-- **Real run of stage 12:** 48 searches, 435 results, 25 new leads, 124 in the
-file. `npm run enrich -- --limit 60 --force` fetched 96 pages: 17 verified
-emails, 19 contact forms, 52 phones. Per group (kept / email / form): food
-93/15/16, personal 10/1/0, home 5/0/1, auto 5/2/2, health 4/0/1, retail 4/0/0,
-fitness 2/1/0, pet 1/0/0. The batch then held 5 email rows for the next run.
-- **A failed check is not a fault (stage 13).** A 403, a 429, a 5xx, a timeout, a
-TLS error or a blocked request means unknown. Only a completed check may prove a
-fault: 404 or 410, no contact form, an old copyright year, missing hours, a
-social page as the only web presence. A draft, a call reason or an email may not
-name a fault from a failed check; rule test group 27 fails it.
-- **Hand check of five call leads:** affoGATO Cat Cafe 403, Downtown Dental 403,
-Ephesus Greek Restaurant 404, Ginko 404, Hylan Dental Care TLS error. So two of
-the nine "site does not load" reasons were true and seven were wrong.
-- **The call list (stage 12).** A call has no deliverability risk, so the sheet
-fills from 50 up (email keeps the 65 bar) and holds at most 20 lines, best score
-first. Each line: number, name, phone, area, the one reason to call, and the
-first sentence of the script. Copy, Download .txt and Download CSV live on the
-Call queue page (`/calls` → call queue). Ohio leads come first; other states
-fill the list only when Ohio cannot. Augusta and Macon, Georgia were searched
-because the day plan adds two cities from other states, and that window moves
-every day.
-- **The form channel (stage 13).** `src/lib/forms.ts` and
-`npm run send:forms` find the contact form, fill the fields a person would fill
-(name, email, phone where asked, subject if asked, message), and submit the same
-draft the email gate allows: one proven fact, one price, one ask, the opt-out
-line and the signature, under 150 words. Hard limits live in
-`config/forms.json`: `enabled` is the kill switch, 5 a day, one per business
-ever, 3 minutes between sends. A form with a captcha or other human check is
-skipped, not attempted. A send counts only when the page answers with a success
-signal; a plain 200 is unknown, and a failed attempt is not retried that day.
-Rule test group 29 proves the cap, the gap, the switch, the skip and the
-success test.
-- **Two real attempts, nothing proven.** Lakewood Smiles Dentistry uses WPForms
-with `wpforms[recaptcha]`, so the human check rule skipped it at 06:50Z
-(`blocked`). Leavened was then submitted once at 06:53Z to
-`https://leavenedcle.com/contact-us/`: the POST returned **HTTP 200 and the same
-page**. The word "Thanks for" in the reply is already in the page before the
-submit, so it is not a success signal. Result: **unknown**, not sent. The rule
-is now stricter: a phrase that is already on the page does not count. Nothing
-else was touched. `public/data/form-log.json` holds both lines.
-- **Nothing was sent in stages 12 and 13** apart from the four stage 10 emails
-and this one Leavened submit, whose result is unknown.
+- **One command box.** The phone dashboard carries one text box, fixed above the
+  tab bar, on every `#/app` page. The owner types plain English, presses Enter,
+  and one short line under the box says what happened. It is a form, so the
+  phone keyboard's Go key submits it too.
+- **The commands are data.** `config/commands.json` holds every command: its
+  name, its title, the words that trigger it, the fields it reads and the action
+  it runs. `src/lib/dash/commands.ts` only walks that file. The actions are
+  `log_call`, `log_deal`, `answer_numbers`, `list_leads` and `mark_lead`.
+- **Call and deal logging.** A call sentence writes `lrw_calls` and sets the
+  lead to `contacted`. A deal sentence writes `lrw_deals` in cents with stage
+  quoted, won or lost, and changes the stage when that business already has a
+  deal. `the 349 deal is won` finds the deal by its amount.
+- **Numbers and lists.** Money, leads and emails are read from `lrw_deals`,
+  `lrw_leads` and `lrw_emails` and answered in one line. A list question reads
+  `lrw_leads` and answers with up to five names and scores.
+- **Marking.** `mark X done`, `skip X` and `do not contact X` write the lead
+  status. Done and skipped leads leave the call queue.
+- **Names.** The business search is case-insensitive, contains, best match. Two
+  leads at the same rank show both names and ask which one; nothing is written
+  until the owner answers.
+- **Help.** A sentence the file does not know answers with one line that names
+  every command, built from the titles in the file.
+- **Rule test group 39.** It parses every example sentence, proves a new command
+  added to the JSON runs with no code change, and checks the name search and the
+  ambiguity answer.
 
-## Stage 10 — the first live email batch
+## Stage 7 (this round)
 
-- **Length fixed in the templates, not in the data.** Four template sentences in
-  `config/email.json` were shortened. All 6 drafts now pass the strict check at
-  **135 to 141 words**, and nothing is held for length. Every required part is
-  still there: the business name in the first two lines, the one real
-  observation, one price ($149 one time), the monthly line with the three month
-  minimum, the demo link, the exact opt-out line, and the signature.
-- **The signature has no phone number.** `config/rules.json` holds the name, the
-  business, the email address and the postal address, and no phone. No number was
-  invented. Give me one and I will add it.
-- **Sent: 4 emails through AgentMail.** The warm-up allowed 5 today.
+- **United States only.** The search markets are one market, the United States:
+  Ohio first (Cleveland and the cities around it), then the Great Lakes states,
+  then the rest. Ireland, Australia, New Zealand, Canada and the United Kingdom
+  are gone from `config/leads.json`; the EU cold-email denylist stays in
+  `config/rules.json` and no denied country can become a market.
+- **Dollars only.** Every price in every draft is USD with a dollar sign:
+  `$349`, `$99`, `$199`, `$149`. The local-currency table still prices the offers,
+  but the copy never uses it. The strict check now fails a draft that names
+  another currency (A$, CA$, NZ$, €, £, or a currency code), and a rule-test
+  group fails if any offer or template produces one.
+- **20 new US leads a day.** `config/leads.json` sets `minLeadsPerRun` to 20 and
+  raises `maxQueriesPerRun`. Each city gets more query patterns: trade plus
+  city and state, trade plus suburb, trade near the city, and a "near me" form.
+  The Ohio city list adds Euclid, Lakewood, Parma, Garfield Heights, Maple
+  Heights, Cleveland Heights, Shaker Heights, Warrensville Heights, Bedford,
+  Brook Park and Middleburg Heights. The city rule stays, and dedupe stays hard
+  on name + city, own domain and phone.
+- **Demo link on.** `config/rules.json` → `demoSite` now points at
+  `https://four-paws-claws-spec-build-zp9xuk.freebuff.site` with
+  `placeholder: false`, and the category list gains "Pet care" and "Pet
+  grooming". That site was built for a Cleveland groomer, so the sentence stays
+  "here is one we built for a Cleveland business" and is never called the lead's
+  own site. A lead in another trade gets no link.
+- **Copy fix.** The design templates said "It starts at $149 starting price",
+  which wrote the price twice. Every template now writes the price once, for
+  example "It is $349, one time." and "It is $149, one time." Every offer
+  template and the follow-up were checked for the same fault.
+- **Two new rule-test groups.** One fails when any draft carries a non-USD
+  currency. One fails when a search market is outside the United States.
+- The rule test gains these two groups on top of the 22 from stage 6, and
+  `npm run build` runs the whole set.
 
-| # | Recipient | Subject | Message id |
-| --- | --- | --- | --- |
-| 1 | jonah@heartofgoldcle.com | A cleaner look for Heart of Gold | `<010001a25e7d6137-3885857a-d232-44e5-b8d3-7df575b0b545-000000@email.amazonses.com>` |
-| 2 | jmango1919@gmail.com | A cleaner look for Johnny Mango's | `<010001a25e7dd887-7cfa2087-2a09-449a-a6d1-fd8e351bd651-000000@email.amazonses.com>` |
-| 3 | crependrip@gmail.com | A cleaner look for Crepe N' Drip | `<010001a25e7e4fd5-0c15cdb7-2f97-46d9-9d8a-951458ee08ce-000000@email.amazonses.com>` |
-| 4 | info@highpointclimbing.com | A cleaner look for High Point Climbing and Fitness | `<010001a25e7ec6b9-09bb582b-75a0-4a9a-8d9b-2a1c58409f74-000000@email.amazonses.com>` |
+## Older stages
 
-- **One send was refused by the provider, not by our rules.** `maaloufg78@gmail.com`
-  (Nate's Deli) failed with: "Recipient limit exceeded: this organization's sending
-  ramp restarted at 2026-12-10T05:30:08Z ... so it may email at most 5 distinct
-  recipients in its first hour (10 in its first 24 hours). The limit rises to 10
-  at 2026-12-10T06:30:08Z." The test message to the owner counted as one of
-  those five recipients. Nothing was sent to that address.
-- **Waiting for tomorrow:** Nate's Deli (provider limit) and Phoenix Coffee (the
-  sixth row, past today's warm-up of 5). No business was emailed twice.
-- **Inbox check** (`npm run sync:inbox`): 5 messages read, **0 replies, 0 bounces,
-  0 opt-outs**, 0 from an address that is not on a lead. The test message was
-  addressed to the owner's Gmail, so it does not arrive in the AgentMail inbox,
-  and it did not bounce.
-- **Today's numbers** (`npm run summary`, `npm run report`): leads 79, verified
-  emails 16, contact forms 16, phones 69, social pages 22, **sent by email 4**,
-  form 0, social 0, calls made 0, replies 0, **dollars quoted $596**, dollars
-  closed $0. The call sheet holds 20. No form or social message was sent.
-- **What is most likely to stop a reply:** the emails are nearly identical. All
-  four are design offers at $149 with the same opening, the same observation
-  shape ("site lists a phone number but has no contact form") and the same ask.
-  A shop that reads two of them, or knows another shop that got one, sees a
-  template. The first fix is more variety in the offer and the opening per
-  category, not more volume.
+### Stage 6
+The finder stopped needing a paid key: a provider layer (DuckDuckGo, Tavily with
+a key, Bing) with serial requests and a hard stop on a block, one observation
+built from stored page facts, and a plan whose email count is the batch queue.
 
-## Stage 9 — real volume from sources that respect the city
+### Stage 5
+Channels re-ranked call → form → email → social, the no-email hook, the one
+price plus one monthly next step, the guarded demo link, replies with a draft,
+the nightly summary and the weekly report.
 
-Nominatim business search (26 terms, cached, one a second) and one HTML directory
-source with the same city check; Bing must prove the city in title or snippet;
-the finder works one city at a time. Real run: 25 new leads (Overpass 12,
-Nominatim 13), target 20 met. The test email went out through AgentMail.
+### Stage 4
+Email trust (own domain, name or a personal mailbox on the site), news titles
+saved as signals, real contact forms and social pages, site health, and the
+warm-up that takes only verified addresses.
 
-## Stage 8 — a finder that works with no paid key
+### Stage 3
+Lead quality filters, free enrichment with a 24-hour cache, rotating markets, the
+fixed 20-call sheet with swaps, the full lead profile, expected profit first, the
+learning loop, warm-up, one rule engine and the Supabase schema.
 
-The map source got four Overpass endpoints with failover, a 3 by 3 grid of city
-boxes and a disk cache; Photon became the second keyless source; a map lead with
-a phone and no website went from 19 to 52 so it reaches the call queue.
+### Stage 2 and 1
+No sample data anywhere, the original finder with a key, scoring and offer rules,
+previews, calls, CSV import, the strict email check, AgentMail with Resend and
+SMTP fallbacks, one follow-up, and seven Supabase tables with anon read-only.
 
-## Stage 7 — United States only, dollars only, 20 leads a day, demo link on
+Full detail lives in `PROGRESS-ARCHIVE.md` (stages 6, 5 and 4) and
+`PROGRESS-ARCHIVE-2.md` (stages 3, 2 and 1 plus the old notes sections).
 
-US market only (Ohio first), every price in USD with a guard, a 20-lead daily
-target with Cleveland suburb patterns, the demo link switched on, the repeated
-price fixed, and `PROGRESS.md` split from `PROGRESS-ARCHIVE.md`.
+## Still weak / blocked
 
-## Stage 6 — a search layer with no paid key, and an observation from facts
+- No email has been sent. There is no AgentMail key here, so every batch so far
+  is a dry run.
+- DuckDuckGo answers this machine with a challenge page (HTTP 202), so Bing
+  carries most live searches. The pool stays thin until more runs add to it, and
+  the city rule rejects a lot of Bing results that name another place.
+- Leads found so far score low (19 to 38 in the last pool), under the 50 need
+  gate and the 65 call bar, so the plan has no calls. That is the data, not a
+  plan error.
+- The Tavily key on this machine is rejected (401). That provider is covered by
+  code and an empty-key test only.
+- Every trade group now has its own demo: food, personal, health, pet,
+  fitness, auto, home and retail. A lead still gets only its own group's demo.
+- The reply draft always answers with the website offer and its price. A reply
+  about another offer needs the price corrected by hand before sending.
+- Form, social and call sends live in the browser log until the lines are pasted
+  into `data/manual-sends.jsonl`; the lead profile copies them.
 
-Provider failover (ddg → tavily → bing), a city check on every result, one
-observation taken only from stored facts, and the plan and email queue made the
-same thing. 22 rule groups.
+## Next
 
-## Stage 5 — channels re-ranked, proof, replies, the nightly and weekly numbers
+1. Add `AGENTMAIL_API_KEY` and `AGENTMAIL_INBOX_ID` to `.env`, then run
+   `npm run send:batch` on real leads.
+2. Run `npm run find:leads` twice a day (morning and after lunch): the queries
+   rotate, so the second run adds different businesses.
+3. Run `npm run enrich -- --force` after each finder run to refresh verified
+   emails, forms and pages.
+4. Work calls and forms before email: call the good phone leads, send the form
+   message, and keep email as the smallest pool.
+5. Run `npm run summary` each night and `npm run report` each Monday, and paste
+   the manual send lines into `data/manual-sends.jsonl`.
 
-Call, form, email, social order; the no-email hook; the money model in the copy;
-the demo sentence behind a guard; reply capture and drafts; a nightly summary and
-a weekly report. 19 rule groups.
+## Config files
 
-## Stage 4 — email trust, name quality, forms and calls first class
+| File | Controls |
+| --- | --- |
+| `config/rules.json` | lead quality, search providers, call sheet, enrichment, economics, markets + denylist, demo site, learning, sender |
+| `config/limits.json` | warm-up ramp, daily caps |
+| `config/leads.json` | markets (United States), regions, cities, categories, query patterns, daily target, directory hosts |
+| `config/scoring.json` | weights, presets, scales, bands, thresholds |
+| `config/offers.json` | offers, prices, floor percentage, rule order |
+| `config/email.json` | sender, opt-out, templates, strict check, follow-up wait |
+| `config/experiments.json` | active winners and the change log written by `npm run learn` |
 
-Only an address on the business own site is verified; news titles become signals;
-contact form and social page stored; warm-up uses verified addresses only.
+## Commands
 
-## Stage 3 — lead quality, enrichment, markets, the fixed call sheet, profiles
+```bash
+npm install
+npm run dev
+npm run build            # typecheck + rule test + build
+npm run test:rules
 
-One real business per result; a free enricher with cache; markets with local
-prices; the fixed 20-call sheet with swaps and ticks; the lead profile; profit
-first; learning; warm-up; one rules file with a validator.
-
-## Stage 2 — the first real build
-
-Tavily finder, scoring, offers, previews, calls, CSV import, the strict email
-check, AgentMail with Resend and SMTP fallbacks, and the Supabase schema.
-
-## Stage 1 — the desk, with no sample data
-
-Honest empty states, real settings, and the first end-to-end path from a found
-business to a checked email.
+npm run find:leads
+npm run find:leads -- --dry-run
+npm run enrich
+npm run enrich -- --limit 20 --force
+npm run daily            # find -> enrich -> send
+npm run summary
+npm run report
+npm run send:batch
+npm run send:batch -- --dry-run
+npm run learn
+npm run sync:inbox
+npm run mark -- --lead "Name" --do-not-contact
+npm run send             # local site + send API
+```
