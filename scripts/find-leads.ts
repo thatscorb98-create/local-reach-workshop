@@ -1,20 +1,28 @@
 #!/usr/bin/env node
-// Real lead finder: Tavily web search -> one-business filter -> facts only ->
+// Real lead finder: web search -> one-business filter -> facts only ->
 // public/data/leads.json (or the Supabase leads table).
 //
 //   npm run find:leads
 //   npm run find:leads -- --dry-run     print the plan, no network call
 //   npm run find:leads -- --limit 12    fewer searches
+//   npm run find:leads -- --provider ddg  force one provider (debugging)
+//
+// Search goes through the provider layer in scripts/lib/search.ts: DuckDuckGo
+// first, Tavily only with a key, Bing as the last no-key fallback. No key is
+// needed to run. Every request is serial and spaced; a provider that blocks us
+// is dropped for the rest of the run.
 //
 // Safe to re-run: leads merge by name + city, own domain and phone, and send
 // state is never touched. Markets rotate by day (config/leads.json), and every
 // quality rule lives in config/rules.json.
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { loadEnv, requireValue, root } from './lib/env.mjs';
+import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
-import { assertConfig, leadsConfig } from '../src/lib/rules';
+import { assertConfig, leadsConfig, rulesConfig } from '../src/lib/rules';
 import { dayPlan, type SearchPlan } from '../src/lib/markets';
+import { searchQuery, blockedProviders } from './lib/search';
+import type { SearchProvider } from '../src/lib/rules';
 import {
   assessCandidate,
   duplicateReason,
@@ -64,19 +72,19 @@ const flags = new Set(process.argv.slice(2));
 const dryRun = flags.has('--dry-run');
 const limitIdx = process.argv.indexOf('--limit');
 const limitOverride = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : null;
+const providerIdx = process.argv.indexOf('--provider');
+const onlyProvider = providerIdx >= 0 ? (process.argv[providerIdx + 1] as SearchProvider) : undefined;
 const now = new Date();
 const planned = dayPlan(now, limitOverride ?? leadsConfig.maxQueriesPerRun);
 
 if (dryRun) {
   const countries = [...new Set(planned.map((p) => p.country))];
-  console.log(`Dry run: ${planned.length} Tavily searches across ${countries.join(', ')}. No network call, no file write.\n`);
+  console.log(`Dry run: ${planned.length} searches across ${countries.join(', ')}. Providers, in order: ${rulesConfig.search.order.join(', ')}. No key needed. No network call, no file write.\n`);
   for (const p of planned) console.log(`  [${p.category}] ${p.query}`);
   console.log(`\nStorage: ${storageName()}. Output: ${leadsConfig.output}.`);
   console.log(`Quality rules: config/rules.json (list articles, directories, chains, franchises, lead-gen pages are rejected).`);
   process.exit(0);
 }
-
-const apiKey = requireValue('TAVILY_API_KEY', 'make one at https://tavily.com and add it to .env');
 
 function sentences(text: string): string[] {
   return String(text ?? '')
@@ -180,25 +188,6 @@ function slug(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 }
 
-async function search(query: string): Promise<{ title?: string; url: string; content?: string }[]> {
-  const res = await fetch('https://api.tavily.com/search', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      query,
-      search_depth: 'basic',
-      max_results: Math.min(Number(leadsConfig.maxResultsPerQuery || 10), 20),
-      include_answer: false,
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Tavily ${res.status}: ${body.slice(0, 160)}`);
-  }
-  const data = (await res.json()) as { results?: { title?: string; url: string; content?: string }[] };
-  return Array.isArray(data.results) ? data.results : [];
-}
-
 function mergeFacts(existing: Lead, incoming: Lead): Lead {
   const merged: Lead = { ...existing };
   for (const key of ['business', 'category', 'neighborhood', 'country', 'countryCode', 'currency', 'phone', 'email', 'address', 'openedAt'] as const) {
@@ -274,18 +263,41 @@ const rejected = new Map<string, number>();
 let facts = 0;
 let newLeads = 0;
 let errors = 0;
+let allProvidersFailed = false;
+const usedProviders = new Map<SearchProvider, { searches: number; results: number }>();
 
 const runs = [...signalPlans, ...planned.map((plan) => ({ plan, signal: undefined as Signal | undefined }))];
 
 for (const { plan, signal } of runs) {
   try {
-    const results = await search(plan.query);
+    const { provider, results, attempts } = await searchQuery(plan.query, onlyProvider);
+    if (!provider) {
+      const detail = attempts
+        .map((a) => `${a.provider}: ${a.skipped ? `skipped (${a.error})` : a.error ?? 'no results'}`)
+        .join('; ');
+      console.warn(`  no provider returned results · ${plan.query} — ${detail}`);
+      if (attempts.length && attempts.every((a) => a.blocked)) {
+        allProvidersFailed = true;
+        console.error('\nEvery provider is blocking this machine. Stopping the run. The leads file was not changed.');
+        break;
+      }
+      continue;
+    }
+    const tally = usedProviders.get(provider) ?? { searches: 0, results: 0 };
+    usedProviders.set(provider, { searches: tally.searches + 1, results: tally.results + results.length });
     for (const result of results) {
       const title = String(result.title ?? '');
       const content = String(result.content ?? '');
       if (isNewsTitle(title)) {
         rejected.set('news or launch story (saved as a signal)', (rejected.get('news or launch story (saved as a signal)') ?? 0) + 1);
         rememberSignal(title, result.url, plan);
+        continue;
+      }
+      // The result must actually belong to this market city. A site that never
+      // names the city is not a local business for this search.
+      const city = normalizeName(plan.city);
+      if (city && !normalizeName(`${title} ${result.url} ${content}`).includes(city)) {
+        rejected.set('not in this city', (rejected.get('not in this city') ?? 0) + 1);
         continue;
       }
       const sentence = cleanName(title) ? factSentence(content, cleanName(title) as string) : null;
@@ -309,7 +321,7 @@ for (const { plan, signal } of runs) {
         social: socialFor(result.url, content),
         branding: {},
         sources: [
-          { url: result.url, title: title || undefined, seenAt: nowIso },
+          { url: result.url, title: title || undefined, seenAt: nowIso, provider },
           ...(signal ? [{ url: signal.articleUrl, title: signal.articleTitle, seenAt: signal.seenAt }] : []),
         ],
         fetchedAt: nowIso,
@@ -342,16 +354,17 @@ for (const { plan, signal } of runs) {
       }
     }
     if (signal) signal.status = 'searched';
-    console.log(`  ${results.length} results · ${plan.city} · ${plan.query}${signal ? ' (signal)' : ''}`);
+    console.log(`  ${results.length} results from ${provider} · ${plan.city} · ${plan.query}${signal ? ' (signal)' : ''}`);
   } catch (err) {
     errors++;
     console.warn(`  search failed (${plan.query}): ${err instanceof Error ? err.message : err}`);
   }
-  await new Promise((r) => setTimeout(r, 250));
 }
 
-if (facts === 0 && errors === planned.length) {
-  console.error('\nEvery search failed. The leads file was not changed.');
+if (allProvidersFailed) process.exit(1);
+if (facts === 0) {
+  console.error('\nNo business facts were kept, so the leads file was not changed.');
+  if (usedProviders.size) console.error(`Providers that answered: ${[...usedProviders.keys()].join(', ')}.`);
   process.exit(1);
 }
 
@@ -367,6 +380,9 @@ await saveSignals(signals);
 
 const names = leadsConfig.markets.map((m) => m.country).join(', ');
 console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.length} total`);
+console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}.`);
+const blockedNow = blockedProviders();
+if (blockedNow.length) console.log(`Blocked this run (no further requests): ${blockedNow.join(', ')}.`);
 console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
 for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${String(count).padStart(3)}  ${reason}`);
 const pending = signals.filter((s) => s.status === 'new').length;
