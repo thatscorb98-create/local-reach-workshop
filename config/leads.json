@@ -1,0 +1,143 @@
+{
+  "area": "Cleveland, Ohio",
+  "location": "Cleveland, OH",
+  "output": "public/data/leads.json",
+  "maxResultsPerQuery": 10,
+  "maxQueriesPerRun": 30,
+  "categories": [
+    {
+      "id": "restaurants",
+      "label": "Restaurants",
+      "queries": [
+        "small family restaurant Cleveland Ohio",
+        "new restaurant opened Cleveland Ohio",
+        "restaurant Cleveland Ohio few Google reviews no website"
+      ]
+    },
+    {
+      "id": "cafes",
+      "label": "Cafes",
+      "queries": ["independent coffee shop Cleveland Ohio", "new cafe opened Cleveland Ohio"]
+    },
+    {
+      "id": "barbers",
+      "label": "Barbers",
+      "queries": ["barber shop Cleveland Ohio", "barber Cleveland Ohio booking phone"]
+    },
+    {
+      "id": "salons",
+      "label": "Salons",
+      "queries": ["hair salon Cleveland Ohio", "nail salon Cleveland Ohio walk in"]
+    },
+    {
+      "id": "gyms",
+      "label": "Gyms",
+      "queries": ["independent gym Cleveland Ohio", "personal training studio Cleveland Ohio"]
+    },
+    {
+      "id": "auto repair",
+      "label": "Auto repair",
+      "queries": ["auto repair shop Cleveland Ohio", "mechanic Cleveland Ohio family owned"]
+    },
+    {
+      "id": "plumbers",
+      "label": "Plumbers",
+      "queries": ["plumber Cleveland Ohio", "emergency plumber Cleveland Ohio local"]
+    },
+    {
+      "id": "dentists",
+      "label": "Dentists",
+      "queries": ["dentist Cleveland Ohio practice", "family dental office Cleveland Ohio"]
+    },
+    {
+      "id": "cleaning",
+      "label": "Cleaning",
+      "queries": ["house cleaning service Cleveland Ohio", "commercial cleaning Cleveland Ohio small business"]
+    },
+    {
+      "id": "landscaping",
+      "label": "Landscaping",
+      "queries": ["landscaping company Cleveland Ohio", "lawn care Cleveland Ohio local"]
+    },
+    {
+      "id": "tattoo",
+      "label": "Tattoo",
+      "queries": ["tattoo shop Cleveland Ohio", "tattoo studio Cleveland Ohio walk in"]
+    },
+    {
+      "id": "pet care",
+      "label": "Pet care",
+      "queries": ["dog groomer Cleveland Ohio", "pet boarding Cleveland Ohio local"]
+    },
+    {
+      "id": "bakeries",
+      "label": "Bakeries",
+      "queries": ["bakery Cleveland Ohio", "family bakery Cleveland Ohio custom cakes"]
+    },
+    {
+      "id": "contractors",
+      "label": "Contractors",
+      "queries": ["general contractor Cleveland Ohio", "remodeling contractor Cleveland Ohio small business"]
+    }
+  ],
+  "neighborhoods": [
+    "Ohio City",
+    "Tremont",
+    "Detroit-Shoreway",
+    "Gordon Square",
+    "Downtown",
+    "Kamm's Corners",
+    "West Park",
+    "Old Brooklyn",
+    "Brooklyn Centre",
+    "Clark-Fulton",
+    "Collinwood",
+    "Glenville",
+    "Hough",
+    "Shaker Heights",
+    "Lakewood",
+    "Cleveland Heights",
+    "Parma",
+    "Euclid"
+  ],
+  "directoryHosts": [
+    "yelp.com",
+    "facebook.com",
+    "instagram.com",
+    "google.com",
+    "goo.gl",
+    "tripadvisor.com",
+    "yellowpages.com",
+    "mapquest.com",
+    "birdeye.com",
+    "expertise.com",
+    "thumbtack.com",
+    "angi.com",
+    "nextdoor.com",
+    "doordash.com",
+    "ubereats.com",
+    "grubhub.com",
+    "opentable.com",
+    "restaurantji.com",
+    "menupix.com",
+    "zomato.com",
+    "foursquare.com",
+    "manta.com",
+    "chamberofcommerce.com",
+    "bbb.org",
+    "healthgrades.com",
+    "zocdoc.com",
+    "yellowbook.com",
+    "superpages.com",
+    "citysearch.com",
+    "patch.com",
+    "cleveland.com",
+    "news5cleveland.com",
+    "wkyc.com",
+    "ideastream.org",
+    "crainscleveland.com",
+    "clevescene.com",
+    "wikipedia.org",
+    "reddit.com"
+  ]
+}
