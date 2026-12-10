@@ -1,7 +1,19 @@
 import scoringJson from '../../config/scoring.json';
 import offersJson from '../../config/offers.json';
 import emailJson from '../../config/email.json';
-import type { EmailConfig, Lead, OfferDecision, OfferDef, OfferId, OffersConfig, ScoringConfig, SignalResult, ScoreResult, Weights } from './types';
+import type {
+  EmailConfig,
+  Lead,
+  OfferDecision,
+  OfferDef,
+  OfferId,
+  OffersConfig,
+  ScoringConfig,
+  SignalResult,
+  ScoreResult,
+  Weights,
+} from './types';
+import { currencyForLead, floorFor, priceFor, priceLabelFor } from './rules';
 
 export const scoringConfig = scoringJson as unknown as ScoringConfig;
 export const offersConfig = offersJson as unknown as OffersConfig;
@@ -103,7 +115,8 @@ export function contactValue(lead: Lead): number {
 }
 
 export function distanceValue(lead: Lead): number {
-  if (!known(lead.distanceMiles)) return 0;
+  // Leads are global now. Distance only matters when it is known; unknown is neutral.
+  if (!known(lead.distanceMiles)) return 0.5;
   return Math.min(Math.max(1 - lead.distanceMiles / scoringConfig.maxMiles, 0), 1);
 }
 
@@ -112,27 +125,41 @@ export function offerFitValue(lead: Lead, offer: OfferDecision): number {
   return Math.min(base + (hasEmail(lead) ? 0.15 : 0) + (hasPhone(lead) ? 0.05 : 0), 1);
 }
 
+function decision(id: OfferId, reason: string, lead: Lead): OfferDecision {
+  const def = offerDef(id);
+  const currency = currencyForLead(lead);
+  return {
+    id,
+    label: def.label,
+    price: priceFor(id, currency),
+    priceLabel: priceLabelFor(id, currency),
+    priceNote: def.priceNote,
+    reason,
+    currency,
+    floor: floorFor(id, currency),
+  };
+}
+
 export function decideOffer(lead: Lead): OfferDecision {
   const t = scoringConfig.thresholds;
   let id: OfferId = offersConfig.fallback.offer;
   let reason = offersConfig.fallback.reason;
+  const ruleFor = (offer: OfferId) => offersConfig.rules.find((r) => r.offer === offer)?.reason ?? reason;
 
   if (lead.website.status === 'none' || lead.website.status === 'broken') {
     id = 'website';
-    reason = offersConfig.rules.find((r) => r.offer === 'website')!.reason;
+    reason = ruleFor('website');
   } else if (known(lead.google.unansweredReviews) && lead.google.unansweredReviews >= t.manyUnanswered) {
     id = 'reviews';
-    reason = offersConfig.rules.find((r) => r.offer === 'reviews')!.reason;
+    reason = ruleFor('reviews');
   } else if (lead.social.known && (!lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2])) {
     id = 'social';
-    reason = offersConfig.rules.find((r) => r.offer === 'social')!.reason;
+    reason = ruleFor('social');
   } else if (lead.branding.logo === false || (known(lead.branding.photos) && lead.branding.photos < t.fewPhotos)) {
     id = 'design';
-    reason = offersConfig.rules.find((r) => r.offer === 'design')!.reason;
+    reason = ruleFor('design');
   }
-
-  const def = offerDef(id);
-  return { id, label: def.label, price: def.price, priceLabel: def.priceLabel, priceNote: def.priceNote, reason };
+  return decision(id, reason, lead);
 }
 
 export function offerEvidence(lead: Lead, id: OfferId): boolean {
@@ -143,18 +170,50 @@ export function offerEvidence(lead: Lead, id: OfferId): boolean {
   return lead.branding.logo === false || (known(lead.branding.photos) && lead.branding.photos < t.fewPhotos);
 }
 
+export interface RankedOffer {
+  offer: OfferDecision;
+  rank: number;
+  fit: number;
+  reason: string;
+  evidence: boolean;
+}
+
+// Every offer for one business, with where it ranks and why.
+export function rankOffers(lead: Lead): RankedOffer[] {
+  const t = scoringConfig.thresholds;
+  const brandGap = lead.branding.logo === false ? 1 : known(lead.branding.photos) ? Math.min(Math.max(1 - lead.branding.photos / t.fewPhotos, 0), 1) : 0;
+  const fit: Record<OfferId, number> = {
+    website: websiteGapValue(lead),
+    reviews: unansweredValue(lead),
+    social: socialValue(lead),
+    design: brandGap,
+  };
+  const ids = offersConfig.offers.map((o) => o.id);
+  return ids
+    .map((id) => {
+      const evidence = offerEvidence(lead, id);
+      const rule = offersConfig.rules.find((r) => r.offer === id);
+      const reason = evidence
+        ? rule?.reason ?? 'This gap is visible in the source data.'
+        : `No clear ${offerDef(id).label.toLowerCase()} gap in the source data, so this ranks below a real gap.`;
+      return { offer: decision(id, reason, lead), rank: 0, fit: evidence ? 0.5 + fit[id] / 2 : fit[id] / 2, reason, evidence };
+    })
+    .sort((a, b) => b.fit - a.fit)
+    .map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
 function whyWebsite(lead: Lead): string {
   switch (lead.website.status) {
     case 'none':
-      return 'No website found in the search result.';
+      return 'No website found in the search result or on the page.';
     case 'broken':
       return 'The site link does not load.';
     case 'outdated':
-      return 'The site looks old next to other local sites.';
+      return 'The site looks old (old copyright year or dated markup).';
     case 'not_mobile':
-      return 'The site does not resize for a phone.';
+      return 'The site has no phone viewport.';
     case 'ok':
-      return 'A website was found.';
+      return 'A current, mobile-friendly site was found.';
     default:
       return 'No website fact in the source data.';
   }
@@ -199,7 +258,7 @@ function whyContact(lead: Lead): string {
 }
 
 function whyDistance(lead: Lead): string {
-  if (!known(lead.distanceMiles)) return 'Distance not known.';
+  if (!known(lead.distanceMiles)) return 'Distance not known. Global lead, so distance is neutral.';
   return `${lead.distanceMiles.toFixed(1)} miles from ${scoringConfig.base.label}.`;
 }
 

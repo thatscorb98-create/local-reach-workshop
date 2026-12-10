@@ -1,4 +1,4 @@
-import type { AppState, BuildRecord, Lead, LeadStatus, OutreachInfo, Weights } from './types';
+import type { AppState, BuildRecord, CallLogEntry, Lead, LeadStatus, OutreachInfo, SheetState, Weights } from './types';
 import { scoringConfig } from './scoring';
 
 const STORAGE_KEY = 'lrw.state.v2';
@@ -17,6 +17,8 @@ export function defaultState(): AppState {
     sent: [],
     calls: {},
     outreach: {},
+    sheets: {},
+    callLog: {},
     loadStatus: 'idle',
   };
 }
@@ -47,6 +49,8 @@ function normalize(saved: Partial<AppState>): AppState {
     sent: saved.sent ?? [],
     calls: saved.calls ?? {},
     outreach: saved.outreach ?? {},
+    sheets: saved.sheets ?? {},
+    callLog: saved.callLog ?? {},
   };
 }
 
@@ -101,12 +105,13 @@ export function updateLead(id: string, patch: Partial<Lead>) {
 
 export function setLeadStatus(id: string, status: LeadStatus) {
   const at = new Date().toISOString();
+  const lead = state.leads.find((l) => l.id === id);
   updateLead(id, {
     status,
-    contactedAt: status === 'contacted' ? at : undefined,
-    repliedAt: status === 'replied' ? at : undefined,
-    bouncedAt: status === 'bounced' ? at : undefined,
-    doNotContact: status === 'opted_out' ? true : undefined,
+    contactedAt: status === 'contacted' ? (lead?.contactedAt ?? at) : lead?.contactedAt,
+    repliedAt: status === 'replied' ? (lead?.repliedAt ?? at) : undefined,
+    bouncedAt: status === 'bounced' ? (lead?.bouncedAt ?? at) : undefined,
+    doNotContact: status === 'opted_out' ? true : status === 'new' ? false : lead?.doNotContact,
   });
 }
 
@@ -119,7 +124,7 @@ export function markBounced(id: string) {
 }
 
 export function setDoNotContact(id: string, value: boolean) {
-  updateLead(id, { doNotContact: value, status: value ? 'opted_out' : 'new' });
+  updateLead(id, { status: value ? 'opted_out' : 'new', doNotContact: value });
 }
 
 export function addNote(id: string, text: string) {
@@ -167,6 +172,7 @@ export function markSent(records: AppState['sent']) {
         sends: prev.sends + 1,
         followUps: prev.followUps + (record.kind === 'follow-up' ? 1 : 0),
         lastProvider: record.provider,
+        lastSubject: record.subject ?? prev.lastSubject,
       };
     }
     return { ...s, leads, outreach, sent: [...s.sent, ...records] };
@@ -187,8 +193,20 @@ export function setCallNote(date: string, leadId: string, note: string) {
   });
 }
 
+export function setSheet(date: string, sheet: SheetState) {
+  update((s) => ({ ...s, sheets: { ...s.sheets, [date]: sheet } }));
+}
+
+export function addCallLog(leadId: string, entry: CallLogEntry) {
+  update((s) => ({ ...s, callLog: { ...s.callLog, [leadId]: [...(s.callLog[leadId] ?? []), entry] } }));
+}
+
+export function setCallOutcome(date: string, leadId: string, done: boolean) {
+  setCallDone(date, leadId, done);
+}
+
 function leadKey(lead: Lead): string {
-  return `${lead.business.trim().toLowerCase()}|${lead.neighborhood.trim().toLowerCase()}`;
+  return `${lead.business.trim().toLowerCase()}|${lead.neighborhood.trim().toLowerCase()}|${(lead.countryCode ?? '').toLowerCase()}`;
 }
 
 // Merges leads from the finder file or Supabase. The incoming copy wins on
