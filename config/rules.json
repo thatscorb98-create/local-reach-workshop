@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "4.0.0",
   "leadQuality": {
     "maxLocations": 5,
     "nameMaxWords": 8,
@@ -14,6 +14,21 @@
       "\\b(open now|hours and reviews|reviews and hours)\\b",
       "\\bhow to\\b",
       "^\\s*(the\\s+)?(best|top)\\b"
+    ],
+    "newsTitlePatterns": [
+      "\\b(opens?|opening|launch(es|ed|ing)?|announc(e|es|ed|ing)|now open|ribbon[- ]cutting|celebrat(e|es|ed|ing)|expansion|new store|acqui(re|res|red|sition))\\b",
+      "\\b(set|due|scheduled|planned)\\s+to\\s+open\\b"
+    ],
+    "genericTitleWords": [
+      "hair", "haircut", "salon", "barber", "beauty", "nail", "nails", "spa", "massage",
+      "car", "auto", "repair", "tyre", "tire", "garage", "mechanic", "panel", "body",
+      "apartment", "house", "home", "office", "commercial", "carpet", "window", "gutter", "cleaning",
+      "plumber", "plumbing", "electrician", "electrical", "locksmith", "roofing", "painter", "landscaping",
+      "dentist", "dental", "doctor", "clinic", "physio", "chiropractor", "vet", "veterinary",
+      "cafe", "coffee", "restaurant", "bakery", "baker", "takeaway", "pizza", "bar", "pub",
+      "gym", "fitness", "yoga", "pilates", "tattoo", "groomer", "grooming", "pet", "dog",
+      "store", "shop", "services", "service", "solutions", "company", "contractor", "specialist", "centre", "center",
+      "black", "white", "local", "new", "classic", "premier", "quality", "affordable", "cheap", "emergency"
     ],
     "rejectNamePatterns": [
       "^\\d",
@@ -66,6 +81,27 @@
     "oldCopyrightYears": 3,
     "ignoreEmails": ["sentry.io", "wixpress.com", "example.com", "domain.com", "email.com", "yourdomain.com"],
     "ignoreEmailsLocal": ["noreply", "no-reply", "donotreply", "privacy", "abuse", "postmaster", "webmaster", "wordpress", "sentry"]
+  },
+  "emailTrust": {
+    "minTokenLength": 4,
+    "personalDomains": [
+      "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "live.ie", "live.com.au",
+      "yahoo.com", "yahoo.ie", "yahoo.co.uk", "yahoo.com.au", "icloud.com", "me.com", "mac.com",
+      "aol.com", "protonmail.com", "proton.me", "gmx.com", "gmx.ie", "mail.com", "yandex.com", "zoho.com"
+    ],
+    "blockedDomains": [
+      "weddingrule.co", "dentalnpi.com", "inkfinder.tattoo", "tripadvisor.com", "yelp.com", "yelp.ie",
+      "google.com", "facebook.com", "instagram.com", "linkedin.com", "tiktok.com", "pinterest.com",
+      "fresha.com", "booksy.com", "styleseat.com", "vagaro.com", "square.site", "squareup.com", "calendly.com",
+      "opentable.com", "resy.com", "tock.com", "sevenrooms.com", "thefork.com", "quandoo.com",
+      "wix.com", "wixsite.com", "squarespace.com", "wordpress.com", "godaddy.com", "weebly.com",
+      "shopify.com", "webflow.io", "webflow.com", "business.site", "site123.me", "strikingly.com",
+      "yellowpages.com", "yellowpages.ie", "yell.com", "whitepages.com", "manta.com", "hotfrog.com",
+      "bbb.org", "angi.com", "angieslist.com", "thumbtack.com", "taskrabbit.com", "bark.com",
+      "justdial.com", "sortlist.com", "clutch.co", "goodfirms.co", "designrush.com",
+      "healthgrades.com", "zocdoc.com", "ratemds.com", "dentistrytoday.com", "1800dentist.com",
+      "openinghours.ie", "goldenpages.ie", "eircom.net", "sentry.io", "example.com", "yourdomain.com"
+    ]
   },
   "economics": {
     "pContact": { "email": 0.55, "phone": 0.35 },
@@ -122,6 +158,10 @@
     }
   },
   "sender": {
+    "signatureName": "Corbin Sullivan",
+    "signatureBusiness": "Local Reach Workshop",
+    "signatureEmail": "thatscorb98@gmail.com",
+    "signatureAddress": "1223 Argonne Rd, South Euclid, OH 44121",
     "followUpAfterDays": 4,
     "maxEmailsPerBusiness": 2,
     "replyStopHours": 0,
