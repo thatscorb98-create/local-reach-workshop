@@ -1,12 +1,31 @@
-import { rulesConfig } from './rules';
+import { leadsConfig, rulesConfig } from './rules';
 import { scoreLead } from './scoring';
 import { callScript } from './batches';
+import { siteBrokenKnown } from './observation';
 import type { Lead, ScoredLead, SheetEvent, SheetSlot, SheetState } from './types';
 
 const sheetRules = rulesConfig.callSheet;
 // A call has no deliverability risk, so the sheet fills from 50 up. The 65 bar
 // stays for email, where a poor address costs the domain.
 const callFloor = Math.min(50, sheetRules.warmMin);
+// Ohio first. Other states only fill the sheet when Ohio cannot. The set is
+// built on use, not at module load, so a circular import cannot empty it.
+function ohioSet(): Set<string> {
+  const markets = (leadsConfig as unknown as { markets?: { regions?: { state?: string; cities?: string[] }[] }[] }).markets ?? [];
+  return new Set(
+    markets
+      .flatMap((m) => m.regions ?? [])
+      .filter((r) => r.state === 'OH')
+      .flatMap((r) => (r.cities ?? []).map((c) => c.toLowerCase())),
+  );
+}
+
+function isOhio(lead: Lead): boolean {
+  // The stored place is "Cleveland, OH", so compare the city and the state code.
+  const parts = String(lead.neighborhood ?? '').split(',').map((p) => p.trim().toLowerCase());
+  if (parts.length > 1 && parts[parts.length - 1] === 'oh') return true;
+  return parts.length > 0 && ohioSet().has(parts[0]);
+}
 
 function callReady(lead: Lead): boolean {
   if (!lead.phone || !lead.phone.trim()) return false;
@@ -154,7 +173,10 @@ function clip(text: string, max: number): string {
 
 // The strongest scoring signal is the one reason to call.
 function reasonFor(lead: Lead): string {
-  const signal = [...scoreLead(lead).signals].sort((a, b) => b.points - a.points)[0];
+  const signals = [...scoreLead(lead).signals].sort((a, b) => b.points - a.points);
+  // A fault taken from a failed check is never the reason to call.
+  const proven = signals.filter((s) => !/does not load/i.test(s.why) || siteBrokenKnown(lead));
+  const signal = proven[0];
   return signal ? clip(signal.why, 62) : 'No single reason on record.';
 }
 
@@ -173,8 +195,11 @@ interface CallLine {
 }
 
 function callLines(sheet: SheetState | undefined, leads: Lead[]): CallLine[] {
-  return sheetLeads(sheet, leads)
-    .filter(({ lead }) => Boolean(lead.phone?.trim()))
+  const all = sheetLeads(sheet, leads).filter(({ lead }) => Boolean(lead.phone?.trim()));
+  // Ohio first, best score first inside each state group.
+  const ohio = all.filter(({ lead }) => isOhio(lead));
+  const rest = all.filter(({ lead }) => !isOhio(lead));
+  return [...ohio, ...rest]
     .slice(0, sheetRules.size)
     .map(({ lead }, index) => ({
       n: index + 1,
