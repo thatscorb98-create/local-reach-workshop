@@ -9,7 +9,9 @@
     "emailCap": 50,
     "callBatch": 20,
     "leadBatch": 50,
-    "sendDelaySeconds": 30
+    "sendDelaySeconds": 30,
+    "followUpAfterDays": 4,
+    "followUpDelaySeconds": 30
   },
   "checks": {
     "maxWords": 150,
@@ -84,8 +86,14 @@
       }
     ]
   },
+  "followUp": {
+    "id": "follow-up-a",
+    "subject": "One more note about {{business}}",
+    "body": "Hi — a short follow-up on my note about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI can still put a preview together for {{business}} before you decide. The {{offer}} work is {{price}} {{priceNote}}, and the preview is free either way.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+    "facts": ["business", "observation", "offer"]
+  },
   "send": {
-    "providerOrder": ["resend", "smtp"],
+    "providerOrder": ["agentmail", "resend", "smtp"],
     "fromNameEnv": "MAIL_FROM_NAME",
     "fromEmailEnv": "MAIL_FROM_EMAIL",
     "replyToEnv": "MAIL_REPLY_TO"
