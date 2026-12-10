@@ -40,18 +40,18 @@ export function LeadsPage({ openId }: { openId?: string }) {
       if (hasEmail && !lead.email) return false;
       if (hasPhone && !lead.phone) return false;
       if (neighborhood !== 'all' && lead.neighborhood !== neighborhood) return false;
-      if (maxDistance !== 'any' && lead.distanceMiles > Number(maxDistance)) return false;
+      if (maxDistance !== 'any' && (lead.distanceMiles ?? 9999) > Number(maxDistance)) return false;
       if (need !== 'all') {
         if (need === 'website' && lead.website.status === 'ok') return false;
-        if (need === 'reviews' && lead.google.unansweredReviews < scoringConfig.thresholds.manyUnanswered) return false;
+        if (need === 'reviews' && (lead.google.unansweredReviews ?? 0) < scoringConfig.thresholds.manyUnanswered) return false;
         if (need === 'social' && lead.social.platforms.length && (lead.social.lastPostDays ?? 0) <= 90) return false;
-        if (need === 'design' && lead.branding.logo && lead.branding.photos >= scoringConfig.thresholds.fewPhotos) return false;
+        if (need === 'design' && lead.branding.logo && (lead.branding.photos ?? 0) >= scoringConfig.thresholds.fewPhotos) return false;
       }
       return true;
     });
     list.sort((a, b) => {
-      if (sort === 'reviews') return b.lead.google.reviews - a.lead.google.reviews;
-      if (sort === 'distance') return a.lead.distanceMiles - b.lead.distanceMiles;
+      if (sort === 'reviews') return (b.lead.google.reviews ?? -1) - (a.lead.google.reviews ?? -1);
+      if (sort === 'distance') return (a.lead.distanceMiles ?? 9999) - (b.lead.distanceMiles ?? 9999);
       return b.result.score - a.result.score;
     });
     return list;
@@ -79,7 +79,6 @@ export function LeadsPage({ openId }: { openId?: string }) {
           <p className="sub">Ranked by score. Open a card for the full breakdown, the offer rule and how to reach them.</p>
         </div>
         <div className="row">
-          {state.leads.some((l) => l.source === 'sample') ? <span className="chip warn">Sample data</span> : null}
           <button className="btn" onClick={() => setImporting(true)}>
             Import CSV
           </button>
@@ -178,7 +177,19 @@ export function LeadsPage({ openId }: { openId?: string }) {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {state.leads.length === 0 ? (
+        <EmptyState
+          title="No leads loaded yet"
+          action={
+            <button className="btn primary" onClick={() => setImporting(true)}>
+              Import a CSV
+            </button>
+          }
+        >
+          Run <span className="mono">npm run find:leads</span> to search Cleveland with Tavily and write real businesses to{' '}
+          <span className="mono">public/data/leads.json</span>, or import a spreadsheet here. Nothing is made up to fill the space.
+        </EmptyState>
+      ) : filtered.length === 0 ? (
         <EmptyState
           title="No leads match those filters"
           action={
@@ -202,11 +213,12 @@ export function LeadsPage({ openId }: { openId?: string }) {
           <div>
             <div className="eyebrow">Data</div>
             <p className="small">
-              {state.leads.filter((l) => l.source === 'sample').length} sample · {state.leads.filter((l) => l.source === 'csv').length} from CSV ·{' '}
-              {state.leads.filter((l) => l.source === 'live').length} live
+              {state.leads.filter((l) => l.source === 'search').length} found by search · {state.leads.filter((l) => l.source === 'csv').length} from CSV ·{' '}
+              {state.leads.filter((l) => l.source === 'supabase').length} from Supabase
             </p>
             <p className="small muted" style={{ marginTop: 3 }}>
-              Everything is saved in this browser. A CSV import merges by business name and keeps your notes, builds and status.
+              {state.loadSource ? `Loaded from ${state.loadSource === 'supabase' ? 'Supabase' : 'public/data/leads.json'}. ` : ''}
+              Notes, builds and call notes are saved in this browser. A CSV import merges by business name and keeps them.
             </p>
           </div>
           <button className="btn" onClick={() => setImporting(true)}>
