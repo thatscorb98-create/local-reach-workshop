@@ -1,61 +1,85 @@
 {
-  "version": "1.0.0",
-  "note": "Sources that answer for one city by design. All are keyless.",
+  "version": "2.0.0",
+  "note": "Nominatim (OpenStreetMap) is the one source that answers this machine, so it is the main source and the only one switched on. bbb, chamber, yellowpages, DuckDuckGo and Overpass stay here for reference, switched off, with the reason.",
   "nominatim": {
     "enabled": true,
-    "minGapMs": 1100,
+    "userAgent": "local-reach-workshop/2.0 (lead finder; thatscorb98@gmail.com)",
+    "contact": "thatscorb98@gmail.com",
+    "minGapMs": 1200,
     "limit": 50,
-    "terms": [
-      "barber",
-      "hair salon",
-      "nail salon",
-      "dog groomer",
-      "pet store",
-      "cafe",
-      "coffee shop",
-      "bakery",
-      "deli",
-      "restaurant",
-      "pizza",
-      "auto repair",
-      "tire shop",
-      "dentist",
-      "chiropractor",
-      "plumber",
-      "electrician",
-      "roofer",
-      "landscaper",
-      "dry cleaner",
-      "laundromat",
-      "gym",
-      "martial arts",
-      "tattoo",
-      "florist",
-      "hardware store",
-      "hvac contractor",
-      "veterinarian",
-      "dental office",
-      "brake shop"
+    "pages": 2,
+    "termsPerGroup": 2,
+    "note": "One query for each city box and trade term, as <term> in <city>, Ohio. limit 50 is the most the host allows on one page, so page 2 asks again and leaves out the place ids already seen. One request at a time, at least 1.2 s apart, with the contact address in the header. Every answer is cached on disk. The words are the ones that answer for a city box; a word that returns nothing is replaced when a better one is found.",
+    "cities": [
+      "Cleveland",
+      "Lakewood",
+      "Parma",
+      "Euclid",
+      "Cleveland Heights",
+      "Shaker Heights",
+      "Garfield Heights",
+      "Maple Heights",
+      "Middleburg Heights",
+      "Brook Park",
+      "Berea",
+      "Strongsville",
+      "North Olmsted",
+      "Westlake",
+      "Rocky River",
+      "Fairview Park",
+      "Mayfield Heights",
+      "South Euclid",
+      "Lyndhurst",
+      "Beachwood",
+      "Solon",
+      "Mentor",
+      "Willoughby",
+      "Akron",
+      "Canton",
+      "Youngstown",
+      "Lorain",
+      "Elyria",
+      "Medina",
+      "Painesville"
     ]
   },
+  "search": {
+    "enabled": false,
+    "note": "DuckDuckGo answers this machine with a challenge page (HTTP 202), so the whole search layer is off. Bing stays as a name in config/rules.json but is not used while this flag is false."
+  },
   "directory": {
-    "enabled": true,
+    "enabled": false,
+    "note": "bbb.org, chamberofcommerce.com and yellowpages.com answered 403 to this machine on every page, so the directory layer is off.",
     "minGapMs": 1500,
     "pages": 2,
     "providers": [
       {
         "id": "bbb",
+        "enabled": false,
+        "note": "bbb.org returned 403 to this machine.",
         "url": "https://www.bbb.org/us/oh/{citySlug}/category/{termSlug}"
       },
       {
         "id": "chamber",
+        "enabled": false,
+        "note": "chamberofcommerce.com returned 403 to this machine.",
         "url": "https://www.chamberofcommerce.com/united-states/ohio/{citySlug}/{termSlug}"
       },
       {
         "id": "yellowpages",
+        "enabled": false,
+        "note": "yellowpages.com returned 403 to this machine.",
         "url": "https://www.yellowpages.com/search?search_terms={termSlug}&geo_location_terms={city}%2C+OH&page={page}"
       }
     ]
+  },
+  "overpass": {
+    "enabled": false,
+    "note": "The Overpass boxes answered 502, 504 and 429 to this machine, so the 3 by 3 box pass is off. Nominatim gives the same OpenStreetMap facts and answers."
+  },
+  "photon": {
+    "enabled": false,
+    "note": "Photon is off with Overpass: it reads one OSM record per candidate, and Nominatim already carries the phone and website tags."
   },
   "cityAliases": {
     "Cleveland": [
@@ -76,83 +100,52 @@
   },
   "trades": [
     {
-      "id": "auto",
-      "label": "auto repair and tires",
-      "terms": [
-        "auto repair",
-        "tire shop",
-        "brake shop",
-        "oil change"
-      ]
-    },
-    {
-      "id": "health",
-      "label": "dentist and chiropractor",
-      "terms": [
-        "dentist",
-        "chiropractor",
-        "dental office"
-      ]
-    },
-    {
-      "id": "home",
-      "label": "home services",
-      "terms": [
-        "plumber",
-        "electrician",
-        "roofer",
-        "landscaper",
-        "hvac contractor",
-        "house cleaning service",
-        "laundromat"
-      ]
-    },
-    {
-      "id": "fitness",
-      "label": "gyms and martial arts",
-      "terms": [
-        "gym",
-        "martial arts",
-        "boxing gym"
-      ]
+      "id": "food",
+      "label": "food and drink",
+      "terms": ["restaurant", "cafe", "bakery", "deli", "pizza", "coffee shop", "bar"],
+      "nominatim": ["restaurant", "cafe", "bakery", "deli", "bar"]
     },
     {
       "id": "personal",
       "label": "salons and barbers",
-      "terms": [
-        "barber",
-        "hair salon",
-        "nail salon"
-      ]
+      "terms": ["barber", "hair salon", "nail salon", "beauty salon", "tattoo"],
+      "nominatim": ["hairdresser", "tattoo studio"]
+    },
+    {
+      "id": "health",
+      "label": "dentist and chiropractor",
+      "terms": ["dentist", "chiropractor", "dental office", "optometrist", "physical therapy"],
+      "nominatim": ["dentist", "optician"]
     },
     {
       "id": "pet",
       "label": "pet groomers and vets",
-      "terms": [
-        "dog groomer",
-        "veterinarian",
-        "pet grooming",
-        "pet shop"
-      ]
+      "terms": ["pet store", "pet grooming", "dog groomer", "veterinarian"],
+      "nominatim": ["pet shop"]
     },
     {
-      "id": "food",
-      "label": "food and drink",
-      "terms": [
-        "bakery",
-        "cafe",
-        "deli",
-        "restaurant"
-      ]
+      "id": "fitness",
+      "label": "gyms and martial arts",
+      "terms": ["gym", "martial arts", "boxing gym", "yoga studio"],
+      "nominatim": ["sports centre", "martial arts"]
+    },
+    {
+      "id": "auto",
+      "label": "auto repair and tires",
+      "terms": ["auto repair", "tire shop", "brake shop", "oil change", "car wash"],
+      "nominatim": ["car repair", "car wash"]
+    },
+    {
+      "id": "home",
+      "label": "home services",
+      "terms": ["plumber", "electrician", "roofer", "landscaper", "hvac contractor", "house cleaning service", "laundromat"],
+      "nominatim": ["electrician", "laundry", "dry cleaning"]
     },
     {
       "id": "retail",
       "label": "shops",
-      "terms": [
-        "florist",
-        "hardware store",
-        "dry cleaner"
-      ]
+      "terms": ["florist", "hardware store", "dry cleaner", "furniture store", "gift shop", "bookstore"],
+      "nominatim": ["florist", "hardware store", "furniture", "gift shop", "book shop"]
     }
   ]
 }
