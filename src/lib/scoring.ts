@@ -7,6 +7,8 @@ export const scoringConfig = scoringJson as unknown as ScoringConfig;
 export const offersConfig = offersJson as unknown as OffersConfig;
 export const emailConfig = emailJson as unknown as EmailConfig;
 
+const known = (n: number | undefined | null): n is number => typeof n === 'number' && Number.isFinite(n);
+
 export function offerDef(id: OfferId): OfferDef {
   const found = offersConfig.offers.find((o) => o.id === id);
   if (!found) throw new Error(`Unknown offer: ${id}`);
@@ -29,8 +31,10 @@ export function websiteLabel(lead: Lead): string {
       return 'Website looks outdated';
     case 'not_mobile':
       return 'Website does not work on a phone';
+    case 'ok':
+      return 'Website found';
     default:
-      return 'Website looks current';
+      return 'Website not known';
   }
 }
 
@@ -58,20 +62,27 @@ export function websiteGapValue(lead: Lead): number {
 
 export function googlePresenceValue(lead: Lead): number {
   const t = scoringConfig.thresholds;
-  const median = Math.max(lead.google.categoryMedianReviews, 1);
-  const scarcity = Math.min(Math.max(1 - lead.google.reviews / median, 0), 1);
-  const lowRating = Math.min(Math.max((t.lowRating - lead.google.rating) / 1, 0), 1);
-  const unverified = lead.google.verified ? 0 : 1;
-  const fewPhotos = Math.min(Math.max(1 - lead.google.photos / t.fewPhotos, 0), 1);
-  return (scarcity + lowRating + unverified + fewPhotos) / 4;
+  const parts: number[] = [];
+  const g = lead.google;
+  if (known(g.reviews) && known(g.categoryMedianReviews)) {
+    parts.push(Math.min(Math.max(1 - g.reviews / Math.max(g.categoryMedianReviews, 1), 0), 1));
+  }
+  if (known(g.rating)) parts.push(Math.min(Math.max((t.lowRating - g.rating) / 1, 0), 1));
+  if (g.verified === false) parts.push(1);
+  else if (g.verified === true) parts.push(0);
+  if (known(g.photos)) parts.push(Math.min(Math.max(1 - g.photos / t.fewPhotos, 0), 1));
+  if (!parts.length) return 0;
+  return parts.reduce((a, b) => a + b, 0) / parts.length;
 }
 
 export function unansweredValue(lead: Lead): number {
-  if (lead.google.reviews <= 0) return 0;
-  return Math.min(Math.max(lead.google.unansweredReviews / lead.google.reviews, 0), 1);
+  const g = lead.google;
+  if (!known(g.reviews) || !known(g.unansweredReviews) || g.reviews <= 0) return 0;
+  return Math.min(Math.max(g.unansweredReviews / g.reviews, 0), 1);
 }
 
 export function socialValue(lead: Lead): number {
+  if (!lead.social.known) return 0;
   if (!lead.social.platforms.length) return 1;
   if (lead.social.lastPostDays === null) return 1;
   const days = lead.social.lastPostDays;
@@ -86,12 +97,13 @@ export function contactValue(lead: Lead): number {
   let lost = 0;
   if (!hasEmail(lead)) lost += 0.3;
   if (!hasPhone(lead)) lost += 0.3;
-  if (!lead.hoursListed) lost += 0.2;
+  if (lead.hoursListed !== true) lost += 0.2;
   if (hasEmail(lead) && genericInbox(lead.email)) lost += 0.2;
   return Math.max(1 - lost, 0);
 }
 
 export function distanceValue(lead: Lead): number {
+  if (!known(lead.distanceMiles)) return 0;
   return Math.min(Math.max(1 - lead.distanceMiles / scoringConfig.maxMiles, 0), 1);
 }
 
@@ -108,13 +120,13 @@ export function decideOffer(lead: Lead): OfferDecision {
   if (lead.website.status === 'none' || lead.website.status === 'broken') {
     id = 'website';
     reason = offersConfig.rules.find((r) => r.offer === 'website')!.reason;
-  } else if (lead.google.unansweredReviews >= t.manyUnanswered) {
+  } else if (known(lead.google.unansweredReviews) && lead.google.unansweredReviews >= t.manyUnanswered) {
     id = 'reviews';
     reason = offersConfig.rules.find((r) => r.offer === 'reviews')!.reason;
-  } else if (!lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2]) {
+  } else if (lead.social.known && (!lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2])) {
     id = 'social';
     reason = offersConfig.rules.find((r) => r.offer === 'social')!.reason;
-  } else if (!lead.branding.logo || lead.branding.photos < t.fewPhotos) {
+  } else if (lead.branding.logo === false || (known(lead.branding.photos) && lead.branding.photos < t.fewPhotos)) {
     id = 'design';
     reason = offersConfig.rules.find((r) => r.offer === 'design')!.reason;
   }
@@ -126,42 +138,50 @@ export function decideOffer(lead: Lead): OfferDecision {
 export function offerEvidence(lead: Lead, id: OfferId): boolean {
   const t = scoringConfig.thresholds;
   if (id === 'website') return lead.website.status === 'none' || lead.website.status === 'broken';
-  if (id === 'reviews') return lead.google.unansweredReviews >= t.manyUnanswered;
-  if (id === 'social') return !lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2];
-  return !lead.branding.logo || lead.branding.photos < t.fewPhotos;
+  if (id === 'reviews') return known(lead.google.unansweredReviews) && lead.google.unansweredReviews >= t.manyUnanswered;
+  if (id === 'social') return lead.social.known && (!lead.social.platforms.length || (lead.social.lastPostDays ?? 0) > t.dormantDays[2]);
+  return lead.branding.logo === false || (known(lead.branding.photos) && lead.branding.photos < t.fewPhotos);
 }
 
 function whyWebsite(lead: Lead): string {
   switch (lead.website.status) {
     case 'none':
-      return 'No website on the Google listing.';
+      return 'No website found in the search result.';
     case 'broken':
       return 'The site link does not load.';
     case 'outdated':
       return 'The site looks old next to other local sites.';
     case 'not_mobile':
       return 'The site does not resize for a phone.';
+    case 'ok':
+      return 'A website was found.';
     default:
-      return 'Website looks current.';
+      return 'No website fact in the source data.';
   }
 }
 
 function whyGoogle(lead: Lead): string {
+  const g = lead.google;
   const parts: string[] = [];
-  parts.push(`${lead.google.rating.toFixed(1)} stars from ${lead.google.reviews} reviews`);
-  parts.push(`${lead.google.photos} photos`);
-  if (!lead.google.verified) parts.push('listing not verified');
-  const median = lead.google.categoryMedianReviews;
-  if (lead.google.reviews < median) parts.push(`median for ${lead.category} is ${median}`);
-  return `${parts.join(', ')}.`;
+  if (known(g.rating)) parts.push(`${g.rating.toFixed(1)} stars`);
+  if (known(g.reviews)) parts.push(`${g.reviews} reviews`);
+  if (known(g.photos)) parts.push(`${g.photos} photos`);
+  if (g.verified === false) parts.push('listing not verified');
+  if (known(g.reviews) && known(g.categoryMedianReviews) && g.reviews < g.categoryMedianReviews) {
+    parts.push(`median for ${lead.category} is ${g.categoryMedianReviews}`);
+  }
+  return parts.length ? `${parts.join(', ')}.` : 'No rating or review data in the source.';
 }
 
 function whyUnanswered(lead: Lead): string {
-  if (lead.google.reviews === 0) return 'No reviews at all, so nothing answered.';
-  return `${lead.google.unansweredReviews} of ${lead.google.reviews} ${lead.google.reviews === 1 ? 'review has' : 'reviews have'} no owner reply.`;
+  const g = lead.google;
+  if (!known(g.reviews) || !known(g.unansweredReviews)) return 'No unanswered review data in the source.';
+  if (g.reviews === 0) return 'No reviews found, so nothing answered.';
+  return `${g.unansweredReviews} of ${g.reviews} ${g.reviews === 1 ? 'review has' : 'reviews have'} no owner reply.`;
 }
 
 function whySocial(lead: Lead): string {
+  if (!lead.social.known) return 'No social profile data in the source.';
   if (!lead.social.platforms.length) return 'No social profiles found.';
   if (lead.social.lastPostDays === null) return 'Profiles exist but no post date is visible.';
   const p = lead.social.platforms[0] ?? 'social';
@@ -172,13 +192,14 @@ function whyContact(lead: Lead): string {
   const missing: string[] = [];
   if (!hasEmail(lead)) missing.push('no email');
   if (!hasPhone(lead)) missing.push('no phone');
-  if (!lead.hoursListed) missing.push('no hours');
+  if (lead.hoursListed !== true) missing.push('no hours');
   if (hasEmail(lead) && genericInbox(lead.email)) missing.push('generic inbox');
   if (!missing.length) return 'Email, phone and hours are all on file.';
   return `Missing: ${missing.join(', ')}.`;
 }
 
 function whyDistance(lead: Lead): string {
+  if (!known(lead.distanceMiles)) return 'Distance not known.';
   return `${lead.distanceMiles.toFixed(1)} miles from ${scoringConfig.base.label}.`;
 }
 
