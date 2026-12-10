@@ -181,10 +181,10 @@
       "bookings": "How do you take bookings at the moment?"
     },
     "offers": {
-      "website": "{{noEmail}}A one-page site with your hours, services and a call button would fix this. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a preview with your name on it first.",
+      "website": "{{noEmail}}A one-page site with your hours, services and a call button would fix this. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a preview first.",
       "reviews": "{{noEmail}}I write owner replies to Google reviews. Each one sounds like you and answers the review without arguing. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send three sample replies first.",
-      "social": "{{noEmail}}I run social accounts for local shops: two posts a week and comments answered. It is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a one-page plan first.",
-      "design": "{{noEmail}}I do one piece of design work: a simple logo, a colour set and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet."
+      "social": "{{noEmail}}I run social accounts for local shops: two posts a week and comments answered. It is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a plan first.",
+      "design": "{{noEmail}}I make one design set: a logo, colors and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a design sheet first."
     },
     "groups": {
       "food": {
@@ -233,11 +233,11 @@
         "openings": [
           {
             "id": "personal-1",
-            "text": "Hi, I am writing about {{business}} in {{neighborhood}}."
+            "text": "Hi, a note about {{business}} in {{neighborhood}}."
           },
           {
             "id": "personal-2",
-            "text": "Hello, I saw {{business}} while checking {{neighborhood}} for a haircut."
+            "text": "Hello, I saw {{business}} in {{neighborhood}}."
           },
           {
             "id": "personal-3",
@@ -363,7 +363,7 @@
           },
           {
             "id": "retail-2",
-            "text": "Hello, {{business}} came up while I was looking at {{neighborhood}} shops."
+            "text": "Hello, a short note about {{business}} in {{neighborhood}}."
           },
           {
             "id": "retail-3",
