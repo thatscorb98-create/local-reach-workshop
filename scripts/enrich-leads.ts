@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Free contact enrichment: fetch each lead's own website (the home page, then
-// the contact and about pages the site links to), read robots.txt first, and
-// pull only facts that are on the page: email, phone, address, hours, mobile
-// viewport, HTTPS, contact form and copyright year.
+// Free contact enrichment: fetch each lead's own website (one page plus
+// /contact and /about when present), read robots.txt first, and pull only facts
+// that are on the page: email, phone, address, hours, mobile viewport, HTTPS,
+// contact form and copyright year.
 //
 //   npm run enrich
 //   npm run enrich -- --dry-run
 //   npm run enrich -- --limit 20
-//   npm run enrich -- --force      read the pages again, ignore the cache
+//   npm run enrich -- --best 60    the best 60 leads that still need a look
 //
 // A domain is fetched at most once a day; data/enrich-cache.json makes a re-run
 // free. Nothing is invented: if a field is missing it stays empty and the lead
@@ -19,6 +19,8 @@ import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { contactLinks, fetchText, extractFacts, originOf, robotsAllows, type Extracted, type PageResult } from './lib/enrich';
 import { hostOf } from './lib/leadQuality';
+import { scoreLead } from '../src/lib/scoring';
+import { isOhio } from '../src/lib/callsheet';
 import { verifyEmail } from '../src/lib/channels';
 import type { EmailInfo, Lead, PageFetch } from '../src/lib/types';
 
@@ -30,6 +32,8 @@ const dryRun = args.includes('--dry-run');
 const force = args.includes('--force');
 const limitIdx = args.indexOf('--limit');
 const limit = limitIdx >= 0 ? Number(args[limitIdx + 1]) : 0;
+const bestIdx = args.indexOf('--best');
+const best = bestIdx >= 0 ? Number(args[bestIdx + 1]) || 60 : 0;
 const cacheFile = path.join(root, 'data', 'enrich-cache.json');
 const cfg = rulesConfig.enrichment;
 
@@ -156,10 +160,48 @@ function applyFacts(lead: Lead, pages: PageFetch[], extracted: Extracted[], sour
 
 const { leads, storage } = await loadLeads();
 const cache = await loadCache();
-const targets = leads
-  .filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
-  .slice(0, limit > 0 ? limit : undefined);
 
+// The best leads that still need a look: no email yet, not enriched yet, and a
+// phone or a site to work from. Ohio first, then the score from the rules.
+// A phone number tells the state. A lead filed as Ohio with a 303 or 720 number
+// is a Colorado business with the wrong town on it (an old finder fault), and it
+// is not enriched or called as a Cleveland lead.
+const OHIO_AREA = new Set(['216', '220', '234', '283', '330', '380', '419', '440', '513', '567', '614', '740', '937']);
+function wrongState(lead: Lead): boolean {
+  const filedOhio = /,\s*oh$/i.test(String(lead.neighborhood ?? ''));
+  const digits = String(lead.phone ?? '').replace(/\D/g, '').replace(/^1/, '');
+  if (!filedOhio || digits.length < 10) return false;
+  return !OHIO_AREA.has(digits.slice(0, 3));
+}
+
+// A lead needs a page to read. The best leads by score are often the ones with
+// no site at all, and there is nothing to enrich on those, so the pool is the
+// best leads that carry a site (and so also meet "phone or site").
+const needsLook = (l: Lead): boolean =>
+  !l.email?.trim() &&
+  !l.emailStatus &&
+  !l.enrichment &&
+  !l.doNotContact &&
+  Boolean(l.website.url) &&
+  !/facebook\.com|instagram\.com/i.test(l.website.url as string) &&
+  !wrongState(l);
+const ranked = best
+  ? leads
+      .filter(needsLook)
+      .map((lead) => ({ lead, score: scoreLead(lead).score, ohio: isOhio(lead) ? 0 : 1 }))
+      .sort((a, b) => a.ohio - b.ohio || b.score - a.score)
+      .slice(0, best)
+      .map((row) => row.lead)
+  : [];
+const targets = (best
+  ? ranked.filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
+  : leads.filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
+).slice(0, limit > 0 ? limit : undefined);
+
+if (best) {
+  const noSite = ranked.length - targets.length;
+  console.log(`Best ${best} leads to enrich: ${ranked.length} selected, ${targets.length} with a website${noSite ? `, ${noSite} phone only (no page to read)` : ''}.`);
+}
 console.log(`Enrich: ${targets.length} leads with a website · storage ${storage} · cache ${cfg.cacheHours}h`);
 if (dryRun) {
   for (const lead of targets.slice(0, 30)) console.log(`  ${lead.business} — ${lead.website.url}`);
