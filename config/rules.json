@@ -22,14 +22,16 @@
     "minMonths": 3,
     "minMonthsWords": "three"
   },
-  "demoSite": {
-    "url": "https://four-paws-claws-spec-build-zp9xuk.freebuff.site",
-    "note": "Here is one we built for a Cleveland business:",
-    "categories": [
-      "Restaurants", "Cafes", "Barbers", "Salons", "Gyms", "Auto repair", "Plumbers",
-      "Dentists", "Cleaning", "Landscaping", "Tattoo", "Pet care", "Pet grooming", "Bakeries", "Contractors"
-    ],
-    "placeholder": false
+  "demoSites": {
+    "note": "Here is one we built for a local business:",
+    "placeholder": false,
+    "groups": {
+      "food": "https://sparrow-and-salt-spec-build-blsyq5.freebuff.site",
+      "personal": "https://halcyon-hair-studio-spec-build-caa49p.freebuff.site",
+      "health": "https://brightwater-dental-spec-build-czrf3m.freebuff.site",
+      "pet": "https://four-paws-claws-spec-build-zp9xuk.freebuff.site",
+      "fitness": "https://elevate-barbershop-spec-build-h1l1tt.freebuff.site"
+    }
   },
   "leadQuality": {
     "maxLocations": 5,
