@@ -22,7 +22,9 @@ export interface Assessment {
 }
 
 const titlePatterns = quality.rejectTitlePatterns.map((p) => new RegExp(p, 'i'));
+const newsPatterns = quality.newsTitlePatterns.map((p) => new RegExp(p, 'i'));
 const namePatterns = quality.rejectNamePatterns.map((p) => new RegExp(p, 'i'));
+const genericWords = new Set(quality.genericTitleWords.map((w) => w.toLowerCase()));
 const commaArea = new RegExp(quality.commaAreaPattern);
 const aggregatorPaths = quality.aggregatorPathPatterns;
 
@@ -88,6 +90,33 @@ export function domainOf(lead: { website?: { url?: string } }): string {
   return url ? hostOf(url) : '';
 }
 
+export function isNewsTitle(title: string): boolean {
+  return newsPatterns.some((re) => re.test(String(title ?? '')));
+}
+
+// The business named in a launch story. Used only to search for it later; the
+// article title itself never becomes a lead name.
+export function newsBusinessName(title: string): string | null {
+  const text = String(title ?? '').replace(/\s+/g, ' ').trim();
+  const afterNew = text.match(/\b(?:opens?|opening|launches?|launching)\s+(?:a\s+)?new\s+(.+?)\s+(?:in|at|on)\b/i);
+  if (afterNew) return afterNew[1].replace(/[.,;:]+$/, '').trim();
+  const beforeVerb = text.match(/^(.+?)\s+(?:opens?|opening|launches?|launching|announc(?:e|es|ed)|celebrat(?:e|es|ed)|expands?)\b/i);
+  if (beforeVerb) return beforeVerb[1].replace(/[.,;:]+$/, '').trim();
+  return null;
+}
+
+// A title that is only category words and a place is not a business name:
+// "Car Repair Adelaide", "Apartment Cleaning Limerick", "Black Hair Salon".
+export function isGenericTitle(name: string): boolean {
+  const words = normalizeName(name)
+    .split(' ')
+    .filter((w) => w && !['the', 'and', 'of', 'for', 'in', 'at', 'near', 'me'].includes(w));
+  const cityWords = new Set(allCities.flatMap((c) => normalizeName(c).split(' ')));
+  const kept = words.filter((w) => !cityWords.has(w) && !['ohio', 'oh', 'usa', 'us', 'uk', 'ireland', 'australia', 'zealand', 'new', 'city', 'county', 'nsw', 'vic', 'qld'].includes(w));
+  if (!kept.length) return true;
+  return kept.every((w) => genericWords.has(w));
+}
+
 function placeFromTitle(title: string): string | null {
   const afterIn = title.match(/\bin\s+([A-Z][\w .'’-]+?)(?:\s*[|–—-]|$)/);
   if (afterIn) return afterIn[1].trim().replace(/,\s*[A-Z]{2,}$/, '');
@@ -138,11 +167,13 @@ export function assessCandidate(candidate: Candidate, phone?: string): Assessmen
   if (!host) return fail('bad url');
   const title = String(candidate.title ?? '');
   const content = String(candidate.content ?? '');
+  if (newsPatterns.some((re) => re.test(title))) return fail('news or launch story');
   if (titlePatterns.some((re) => re.test(title))) return fail('listicle or guide title');
   if (!title.trim()) return fail('no title');
 
   const name = cleanName(title);
   if (!name) return fail('not a business name');
+  if (isGenericTitle(name)) return fail('category and place only');
 
   if (isDirectoryHost(host)) {
     // A business's own social page can be its listing page, but the page name

@@ -77,6 +77,7 @@ export function robotsAllows(robots: string, path: string): boolean {
 }
 
 export interface Extracted {
+  url: string;
   emails: string[];
   phones: string[];
   address?: string;
@@ -84,6 +85,10 @@ export interface Extracted {
   mobileViewport: boolean;
   https: boolean;
   contactForm: boolean;
+  contactFormUrl?: string;
+  contactFormFields: string[];
+  socialUrl?: string;
+  socialPlatform?: 'Facebook' | 'Instagram';
   copyrightYear?: number;
   oldCopyright: boolean;
 }
@@ -128,6 +133,67 @@ function validEmail(email: string): boolean {
   return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
 }
 
+// Decode Cloudflare's data-cfemail and plain "name [at] domain [dot] com" text.
+// This stays honest: the address must be printed on the business's own page.
+function obfuscatedEmails(html: string, text: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/data-cfemail=["']([0-9a-f]+)["']/gi)) {
+    try {
+      const key = parseInt(m[1].slice(0, 2), 16);
+      let email = '';
+      for (let i = 2; i < m[1].length; i += 2) email += String.fromCharCode(parseInt(m[1].slice(i, i + 2), 16) ^ key);
+      if (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) out.add(email.toLowerCase());
+    } catch {
+      // Ignore a bad block.
+    }
+  }
+  const pattern = /([a-z0-9._%+-]+)\s*(?:\[at\]|\(at\)|\{at\}|&#64;|&commat;)\s*([a-z0-9.-]+)\s*(?:\[dot\]|\(dot\)|\{dot\}|&#46;)\s*([a-z]{2,})/gi;
+  for (const m of text.matchAll(pattern)) out.add(`${m[1]}@${m[2]}.${m[3]}`.toLowerCase().replace(/\s+/g, ''));
+  return [...out];
+}
+
+function socialLink(html: string, pageUrl: string): { url: string; platform: 'Facebook' | 'Instagram' } | null {
+  for (const m of html.matchAll(/href=["']([^"']+)["']/gi)) {
+    const raw = m[1].replace(/&amp;/g, '&');
+    if (!/facebook\.com|instagram\.com/i.test(raw)) continue;
+    if (/\/(sharer|share|intent|plugins|tr\?)/i.test(raw)) continue;
+    try {
+      const u = new URL(raw, pageUrl);
+      if (u.hostname.includes('facebook.com')) return { url: `${u.origin}${u.pathname}`.replace(/\/$/, ''), platform: 'Facebook' };
+      if (u.hostname.includes('instagram.com')) return { url: `${u.origin}${u.pathname}`.replace(/\/$/, ''), platform: 'Instagram' };
+    } catch {
+      // Ignore a bad link.
+    }
+  }
+  return null;
+}
+
+function formFacts(html: string, pageUrl: string): { url?: string; fields: string[] } {
+  for (const m of html.matchAll(/<form\b[^>]*>([\s\S]{0,20000}?)<\/form>/gi)) {
+    const block = m[0];
+    const inner = m[1] ?? '';
+    const hasEmail = /type=["']email["']/i.test(inner);
+    const hasMessage = /<textarea\b/i.test(inner);
+    if (!hasEmail && !hasMessage) continue;
+    const action = block.match(/action=["']([^"']*)["']/i)?.[1]?.trim();
+    const fields = new Set<string>();
+    for (const field of inner.matchAll(/<(?:input|textarea|select)\b[^>]*>/gi)) {
+      const tag = field[0];
+      if (/type=["'](?:hidden|submit|button|reset)["']/i.test(tag)) continue;
+      const name = tag.match(/name=["']([^"']+)["']/i)?.[1] ?? tag.match(/id=["']([^"']+)["']/i)?.[1];
+      if (name) fields.add(name.trim().slice(0, 40));
+    }
+    let url = pageUrl;
+    try {
+      url = new URL(action || pageUrl, pageUrl).toString();
+    } catch {
+      url = pageUrl;
+    }
+    return { url, fields: [...fields].slice(0, 12) };
+  }
+  return { fields: [] };
+}
+
 export function extractFacts(html: string, url: string, now = new Date()): Extracted {
   const text = textOf(html);
   const emails = new Set<string>();
@@ -137,6 +203,9 @@ export function extractFacts(html: string, url: string, now = new Date()): Extra
   }
   for (const m of text.matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)) {
     const email = m[0].toLowerCase();
+    if (validEmail(email)) emails.add(email);
+  }
+  for (const email of obfuscatedEmails(html, text)) {
     if (validEmail(email)) emails.add(email);
   }
 
@@ -161,9 +230,15 @@ export function extractFacts(html: string, url: string, now = new Date()): Extra
     .filter((n) => Number.isFinite(n)) as number[];
   const copyrightYear = yearMatch.length ? Math.max(...yearMatch) : undefined;
 
+  const form = formFacts(html, url);
+  const social = socialLink(html, url);
   return {
+    url,
     emails: [...emails].slice(0, e.maxEmailsPerLead),
     phones: [...phones].slice(0, e.maxPhonesPerLead),
+    ...(form.url ? { contactFormUrl: form.url } : {}),
+    contactFormFields: form.fields,
+    ...(social ? { socialUrl: social.url, socialPlatform: social.platform } : {}),
     address: address ? address[0].trim() : undefined,
     hours: hours ? hours[0].trim().slice(0, 180) : undefined,
     mobileViewport: /<meta[^>]+name=["']viewport["']/i.test(html),
