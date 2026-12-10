@@ -1,8 +1,9 @@
-import type { EmailCheck, EmailConfig, EmailDraft, EmailTemplate, Lead, OfferDecision } from './types';
+import type { EmailCheck, EmailConfig, EmailDraft, EmailTemplate, Lead, OfferDecision, OfferId } from './types';
 import { offerDef } from './scoring';
-import { priceFor, priceLabelFor } from './rules';
+import { floorFor, priceFor, priceLabelFor } from './rules';
 import { demoSentence, monthlySentence, noEmailHook } from './channels';
-import { observationDetail, observationFor } from './observation';
+import { observationDetail, observationFor, observationMenu } from './observation';
+import { allowedOffers, pickVariety, varietyConfig, type VarietyUse } from './variety';
 
 export { observationFor };
 export type { Observation } from './observation';
@@ -32,6 +33,22 @@ export function signature(cfg: EmailConfig): string {
 }
 
 const known = (n: number | undefined | null): n is number => typeof n === 'number' && Number.isFinite(n);
+
+// The offer is chosen by the trade group, so its decision is built here from the
+// same config the rules use: one price, one floor, USD only.
+function chosenOffer(id: OfferId): OfferDecision {
+  const def = offerDef(id);
+  return {
+    id: def.id,
+    label: def.label,
+    price: priceFor(def.id, 'USD'),
+    priceLabel: priceLabelFor(def.id, 'USD'),
+    priceNote: def.priceNote,
+    reason: 'Chosen for this trade group.',
+    currency: 'USD',
+    floor: floorFor(def.id, 'USD'),
+  };
+}
 
 // The observation comes from stored page facts, in the order set by
 // src/lib/observation.ts. The no-email hook is used once: either as the
@@ -99,8 +116,72 @@ export function buildDraft(
   cfg: EmailConfig,
   variantIndex = 0,
   manyUnanswered = 3,
+  recent?: VarietyUse[],
 ): EmailDraft | null {
   const obs = observationDetail(lead, manyUnanswered);
+  if (!obs) return null;
+  // No rotation history passed (previews, tests): the per-offer template path.
+  // Real sends pass the seven day history and get the varied copy.
+  if (recent === undefined) return templateDraft(lead, offer, cfg, variantIndex, manyUnanswered, obs);
+  const pick = pickVariety(lead, recent, manyUnanswered);
+  const vcfg = varietyConfig();
+  if (!pick || !vcfg) return templateDraft(lead, offer, cfg, variantIndex, manyUnanswered, obs);
+
+  const chosen = pick.offerId === offer.id ? offer : chosenOffer(pick.offerId);
+  const parts: CopyParts = {
+    observation: obs.text,
+    noEmail: obs.id === 'no-email' ? '' : noEmailHook(lead),
+    monthly: monthlySentence(chosen, lead),
+    demo: demoSentence(lead),
+  };
+  const def = vcfg.groups[pick.variety.group];
+  const openingIndex = def.openings.findIndex((o) => o.id === pick.variety.opening);
+  const offerIndex = def.offers.indexOf(pick.variety.offer);
+  const obsIndex = vcfg.observations.indexOf(pick.variety.observation);
+  const subjectText = vcfg.subjects[(openingIndex + offerIndex * 2 + obsIndex * 3 + vcfg.subjects.length) % vcfg.subjects.length];
+
+  const opening = fill(pick.openingText, lead, parts, cfg, chosen);
+  const offerLine = fill(vcfg.offers[chosen.id], lead, parts, cfg, chosen);
+  const ask = fill(pick.askText, lead, parts, cfg, chosen);
+  const subject = fill(subjectText, lead, parts, cfg, chosen).replaceAll('\n', ' ').trim();
+  const body = [opening, '', obs.text, '', offerLine, '', ask, '', signature(cfg), '', cfg.optOut].join('\n');
+  const allFacts = factsFor(lead, chosen, cfg, obs.text, parts);
+  const template = { id: `${pick.variety.group}-a`, subject: subjectText, body, facts: ['business', 'observation', 'offer', 'price'] };
+  const facts = allFacts.filter((f) =>
+    ['Observation used', 'No-email line', 'Demo link', 'Opt-out line', 'Sender'].includes(f.label) ||
+    template.facts.some((key) => key === 'business' ? f.label === 'Business' : f.label.toLowerCase().includes(key === 'price' || key === 'offer' ? 'offer' : key)),
+  );
+  return {
+    leadId: lead.id,
+    kind: 'first',
+    subject,
+    body,
+    offer: chosen,
+    observation: obs.text,
+    facts,
+    variant: openingIndex + offerIndex * 10 + obsIndex * 100,
+    templateId: template.id,
+    modelTokens: MODEL_TOKENS,
+    subjectStyle: subjectStyle(subject, lead),
+    openingStyle: openingStyle(body, lead),
+    noEmailHook: parts.noEmail || undefined,
+    monthly: parts.monthly,
+    demoUrl: parts.demo || undefined,
+    variety: pick.variety,
+  };
+}
+
+// The per-offer template path. Used when the variety config is missing, so the
+// writer never goes silent.
+function templateDraft(
+  lead: Lead,
+  offer: OfferDecision,
+  cfg: EmailConfig,
+  variantIndex = 0,
+  manyUnanswered = 3,
+  obsIn?: { text: string; id: string },
+): EmailDraft | null {
+  const obs = obsIn ?? observationDetail(lead, manyUnanswered);
   if (!obs) return null;
   const observation = obs.text;
   const templates: EmailTemplate[] = cfg.templates[offer.id] ?? cfg.templates.website;
@@ -199,15 +280,19 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
     failures.push('Business name is not in the first two lines.');
   }
 
-  const expectedObservation = observationFor(lead);
-  if (!draft.observation || draft.observation !== expectedObservation) {
-    failures.push('The observation does not match this lead’s current data.');
+  const menu = observationMenu(lead);
+  const proven = menu.some((o) => o.text === draft.observation);
+  if (!draft.observation || !proven) {
+    failures.push('The observation is not one of the facts saved for this lead.');
   } else if (!body.includes(draft.observation)) {
     failures.push('The email does not include the specific observation.');
   }
 
-  if (draft.offer.id !== bestOffer.id) {
-    failures.push(`The offer does not match the rule (rule says ${bestOffer.label}).`);
+  // The offer is chosen by the trade group rotation, so it must be one of that
+  // group's offers. The old rule offer stays the fallback and the profile shows it.
+  const chosenOffers = [...allowedOffers(lead), bestOffer.id];
+  if (!chosenOffers.includes(draft.offer.id)) {
+    failures.push(`The offer is not one of this trade group's offers (rule says ${bestOffer.label}).`);
   }
 
   const def = offerDef(draft.offer.id);
@@ -283,6 +368,11 @@ export function checkEmail(draft: EmailDraft, lead: Lead, bestOffer: OfferDecisi
 
   const questions = (body.match(/\?/g) ?? []).length;
   if (questions !== 1) failures.push('The email needs exactly one clear ask (one question).');
+  const askId = draft.variety?.ask;
+  if (askId) {
+    const askText = String(varietyConfig().asks[askId] ?? '').replaceAll('{{business}}', lead.business);
+    if (askText && !body.includes(askText)) failures.push('The ask does not match the chosen ask.');
+  }
 
   return { ok: failures.length === 0, failures, words };
 }
