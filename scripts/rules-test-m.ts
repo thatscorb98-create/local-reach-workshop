@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { pass } from './lib/testKit';
 import { lead, now } from './lib/testKit';
 import { junkReason } from '../src/lib/junk';
-import { emailEligibility, emailRows } from '../src/lib/batches';
+import { emailEligibility, emailRows, sendsPerRun } from '../src/lib/batches';
 import { buildSheet, callSheetText } from '../src/lib/callsheet';
 import { buildDraft, cleanSubject, fitSubject } from '../src/lib/emails';
 import { varietyConfig } from '../src/lib/variety';
@@ -16,7 +16,7 @@ const junkLead = (business: string, patch: Partial<Lead> = {}): Lead =>
 
 // The five rows from the recovered store that must never be emailed or called.
 const recovered: [string, Partial<Lead>, string][] = [
-  ['Home Bakeries in Cleveland', {}, 'category and city page'],
+  ['Home Bakeries in Cleveland', {}, 'name ends with a city'],
   ['Commercial Cleaning Services in Cleveland, OH', {}, 'name ends with the state'],
   ['Lawn Care in Cleveland, OH', {}, 'name ends with the state'],
   ['24-Hour Cleveland Plumber', {}, 'name is only a category and a city'],
@@ -49,6 +49,56 @@ for (const [url, reason] of byHost) {
   assert.equal(junkReason(row), reason, `${url}: ${junkReason(row)}`);
 }
 
+// The rows the owner added: a name that ends with a city, "near ... Ohio",
+// maintenance pages, and recommendation lists.
+const newPages: [string, string][] = [
+  ['Dr. Changwon Ahn, Dentist, General Practice in Cleveland', 'name ends with a city'],
+  ['Stay! Dog Daycare & Boarding Services In Cleveland Ohio', 'name ends with a city'],
+  ['Lawn Maintenance', 'category page'],
+  ['Recommended Hair Stylists', 'recommendation list page'],
+];
+for (const [business, reason] of newPages) {
+  assert.equal(junkReason(junkLead(business)), reason, `${business}: ${junkReason(junkLead(business))}`);
+}
+assert.ok(junkReason(junkLead('Dog Boarding Near Berea Ohio')), 'a near-a-place name is rejected');
+assert.equal(
+  junkReason(junkLead('Dog Boarding Near Berea Ohio | Kennels')),
+  'near a place, not a business',
+  'the near-Ohio rule fires on its own',
+);
+
+// The extra business-listing, data-broker and list-blog hosts.
+for (const host of [
+  'npino.com',
+  'npiprofile.com',
+  'aql4u.com',
+  'dogdog.org',
+  'uslocalgyms.com',
+  'urgentplumberspot.com',
+  'justaskadam.com',
+  'theclevelandbucketlist.com',
+]) {
+  assert.equal(
+    junkReason(junkLead('Boro Bakery', { website: { status: 'ok', url: `https://www.${host}/boro-bakery` } })),
+    'directory site',
+    host,
+  );
+}
+
+// A chain page is never treated as a small business.
+for (const host of ['biggby.com', 'dutchbros.com', 'timhortons.com', 'sonicdrivein.com', 'arbys.com', 'popeyes.com']) {
+  assert.equal(
+    junkReason(junkLead('Boro Bakery', { website: { status: 'ok', url: `https://www.${host}/locations/oh` } })),
+    'franchise site',
+    host,
+  );
+}
+
+// One send per run by default, so one cron run fits inside five minutes.
+assert.equal(sendsPerRun(), 1, 'one email per run by default');
+assert.equal(sendsPerRun(4), 4, '--limit 4 asks for four');
+assert.equal(sendsPerRun(0, 3), 3, 'BATCH_LIMIT still works');
+
 // A hospital or government domain on the email side is enough.
 assert.equal(
   junkReason(junkLead('Boro Bakery', { email: 'clerk@city.cleveland.oh.gov' })),
@@ -61,6 +111,11 @@ assert.equal(
 
 // A real business is not touched: its own name, its own domain, a family
 // practice with no big-system domain, and a name that only looks generic.
+assert.equal(
+  junkReason(junkLead('SeeNells_Shears at Urban Kutz', { website: { status: 'ok', url: 'https://urbankutzbarbershop.com' } })),
+  null,
+  'a name that ends "at" a person or shop name is not a city page',
+);
 assert.equal(junkReason(lead()), null, 'Boro Bakery on its own domain is clean');
 assert.equal(junkReason(junkLead('Family Dental Care')), null, 'a local Family Dental Care is a business, not a hospital');
 assert.equal(junkReason(junkLead('Abo’s Grill')), null, 'a name with a place-free trade is clean');
