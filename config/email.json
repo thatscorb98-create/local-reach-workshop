@@ -34,13 +34,13 @@
       {
         "id": "website-a",
         "subject": "A simple website for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI build one-page websites for small businesses like yours. The page would show your hours, your services and a button to call you, and it would work well on a phone. The build is {{price}} once. Before you decide, I can send a preview of the first screen with your name on it.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one simple thing for local businesses: a one-page site with your hours, your services and a call button, built to read on a phone. It is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a preview with your name on it before you decide.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "website", "offer", "price"]
       },
       {
         "id": "website-b",
         "subject": "{{business}} — a site that works on a phone",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI make simple one-page sites for local shops. For {{business}} that means your hours, what you sell and a call button, on a page that loads fast on a phone. It is {{price}} once, not a monthly fee. I can draft a sample layout before you commit to anything.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I build one-page sites for local shops. For {{business}} that means your hours, what you sell and a call button, on a page that loads fast on a phone. The build is {{price}} {{priceNote}}. {{monthly}}{{demo}}The first preview is free, with your name on it.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "website", "offer", "price"]
       }
     ],
@@ -48,13 +48,13 @@
       {
         "id": "reviews-a",
         "subject": "Your Google reviews at {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI write owner replies to Google reviews for local businesses. Each reply sounds like you, thanks the customer and handles a hard review without arguing. A full pass is {{price}} once. I can send three sample replies for {{business}} first, so you can see the voice.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I write owner replies to Google reviews for local businesses. Each reply sounds like you, thanks the customer and handles a hard review without arguing. A full pass is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send three sample replies for {{business}} first, so you can see the voice.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
       },
       {
         "id": "reviews-b",
         "subject": "Replying to reviews at {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI do review reply work for local businesses: a reply on each review, in your voice, short and polite. The full pass is {{price}} once. If it helps, I can write three sample replies from your real reviews and send them over first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I do review reply work for local businesses: a reply on each review, in your voice, short and polite. The full pass is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can write three sample replies from your real reviews and send them over first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
       }
     ],
@@ -62,13 +62,13 @@
       {
         "id": "social-a",
         "subject": "Social posts for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI run social accounts for local shops: two posts a week, photos of your work, and replies to comments. The plan is {{price}} a month. I can send a one-page plan for {{business}} before you decide, and you keep it either way.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I run the social account for local shops: two posts a week, photos of your work, and replies to comments. The plan is {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a one-page plan for {{business}} before you decide, and you keep it either way.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "social", "offer", "price"]
       },
       {
         "id": "social-b",
         "subject": "{{business}} — two posts a week",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI handle social media for small businesses. That is two posts a week, photos from your shop, and comments answered, for {{price}} a month. I can put a one-page plan together for {{business}} and send it first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I handle the social media for small businesses. That is two posts a week, photos from your shop, and comments answered, for {{price}} {{priceNote}}. {{monthly}}{{demo}}I can put a one-page plan together for {{business}} and send it first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "social", "offer", "price"]
       }
     ],
@@ -76,13 +76,13 @@
       {
         "id": "design-a",
         "subject": "A cleaner look for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI do design work for small businesses: a simple logo, colours, a sign layout and post templates that match. Design work starts at {{price}}. I can send a one-page design sheet for {{business}} first, with colours and type you can use on a sign or a menu.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I do one piece of design work for small businesses: a simple logo, a colour set and a sign layout that match. It starts at {{price}} {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet for {{business}} first, with colours and type you can use on a sign or a menu.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "branding", "offer", "price"]
       },
       {
         "id": "design-b",
         "subject": "Colours and a logo for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI make design sets for local businesses: a logo, a colour set, a sign layout, and templates for posts. Design work starts at {{price}}. Before you decide, I can send one page with the colours and type for {{business}} so you can see the direction.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one design set for local businesses: a logo, a colour set and a sign layout. It starts at {{price}} {{priceNote}}. {{monthly}}{{demo}}Before you decide, I can send one page with the colours and type for {{business}} so you can see the direction.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "branding", "offer", "price"]
       }
     ]
@@ -90,8 +90,15 @@
   "followUp": {
     "id": "follow-up-a",
     "subject": "One more note about {{business}}",
-    "body": "Hi — a short follow-up on my note about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI can still put a preview together for {{business}} before you decide. The {{offer}} work is {{price}} {{priceNote}}, and the preview is free either way.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+    "body": "Hi — a short follow-up on my note about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I can still put a preview together for {{business}} before you decide. The {{offer}} work is {{price}} {{priceNote}}, and the preview is free either way. {{monthly}}{{demo}}No list of services: one thing at one price.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
     "facts": ["business", "observation", "offer"]
+  },
+  "reply": {
+    "thanks": "Thanks for writing back about {{business}}.",
+    "priceLine": "The {{offer}} is {{price}} {{priceNote}}.",
+    "callLine": "I can call you. Which day and time suits you?",
+    "previewLine": "Would you like me to send the one-page preview first?",
+    "signOff": "Corbin"
   },
   "send": {
     "providerOrder": ["agentmail", "resend", "smtp"],
