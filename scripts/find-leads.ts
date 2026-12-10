@@ -1,0 +1,285 @@
+#!/usr/bin/env node
+// Real lead finder: Tavily web search -> one-business filter -> facts only ->
+// public/data/leads.json (or the Supabase leads table).
+//
+//   npm run find:leads
+//   npm run find:leads -- --dry-run     print the plan, no network call
+//   npm run find:leads -- --limit 12    fewer searches
+//
+// Safe to re-run: leads merge by name + city, own domain and phone, and send
+// state is never touched. Markets rotate by day (config/leads.json), and every
+// quality rule lives in config/rules.json.
+import { loadEnv, requireValue } from './lib/env.mjs';
+import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
+import { assertConfig, leadsConfig } from '../src/lib/rules';
+import { dayPlan } from '../src/lib/markets';
+import { assessCandidate, duplicateReason, cleanName, normalizePhone, quality } from './lib/leadQuality';
+import type { Lead } from '../src/lib/types';
+
+await loadEnv();
+assertConfig();
+
+const flags = new Set(process.argv.slice(2));
+const dryRun = flags.has('--dry-run');
+const limitIdx = process.argv.indexOf('--limit');
+const limitOverride = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : null;
+const now = new Date();
+const planned = dayPlan(now, limitOverride ?? leadsConfig.maxQueriesPerRun);
+
+if (dryRun) {
+  const countries = [...new Set(planned.map((p) => p.country))];
+  console.log(`Dry run: ${planned.length} Tavily searches across ${countries.join(', ')}. No network call, no file write.\n`);
+  for (const p of planned) console.log(`  [${p.category}] ${p.query}`);
+  console.log(`\nStorage: ${storageName()}. Output: ${leadsConfig.output}.`);
+  console.log(`Quality rules: config/rules.json (list articles, directories, chains, franchises, lead-gen pages are rejected).`);
+  process.exit(0);
+}
+
+const apiKey = requireValue('TAVILY_API_KEY', 'make one at https://tavily.com and add it to .env');
+
+function sentences(text: string): string[] {
+  return String(text ?? '')
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function factSentence(content: string, name: string): string | null {
+  const words = name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+  if (!words.length) return null;
+  return sentences(content).find((s) => {
+    const low = s.toLowerCase();
+    return words.every((w) => low.includes(w));
+  }) ?? null;
+}
+
+const PHONE_PATTERNS = [
+  /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/,
+  /\+44\s?\d{2,4}\s?\d{3,4}\s?\d{3,4}/,
+  /0\d{2,4}\s?\d{3,4}\s?\d{3,4}/,
+  /(?:\+?61[\s.-]?)?0?4\d{2}[\s.-]?\d{3}[\s.-]?\d{3}/,
+  /(?:\+?61[\s.-]?)?\(?0\d\)?[\s.-]?\d{4}[\s.-]?\d{4}/,
+  /(?:\+?64[\s.-]?)?0?\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{3,4}/,
+  /\+\d{7,15}/,
+];
+
+function phoneFor(sentence: string | null): string | undefined {
+  if (!sentence) return undefined;
+  for (const re of PHONE_PATTERNS) {
+    const m = sentence.match(re);
+    if (m) {
+      const digits = normalizePhone(m[0]);
+      if (digits.length >= quality.minPhoneDigits && digits.length <= 15) return m[0].trim();
+    }
+  }
+  return undefined;
+}
+
+function emailFor(sentence: string | null): string | undefined {
+  if (!sentence) return undefined;
+  const m = sentence.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
+  if (!m) return undefined;
+  const email = m[0].toLowerCase();
+  const local = email.split('@')[0];
+  if (quality.genericInboxPrefixes.includes(local)) return undefined;
+  if (quality.ignoreEmailsLocal.includes(local)) return undefined;
+  if (quality.ignoreEmails.some((d) => email.endsWith(`@${d}`))) return undefined;
+  return email;
+}
+
+function ratingFor(sentence: string | null): number | undefined {
+  if (!sentence) return undefined;
+  const m = sentence.match(/([0-5](?:\.\d)?)\s*(?:\/\s*5|out of 5|stars?|★)/i);
+  if (!m) return undefined;
+  const n = Number(m[1]);
+  return n > 0 && n <= 5 ? n : undefined;
+}
+
+function reviewsFor(sentence: string | null): number | undefined {
+  if (!sentence) return undefined;
+  const m = sentence.match(/([\d,]{1,7})\s*(?:google\s+)?(?:reviews?|ratings?)/i);
+  if (!m) return undefined;
+  const n = Number(m[1].replace(/,/g, ''));
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function unansweredFor(sentence: string | null): number | undefined {
+  if (!sentence) return undefined;
+  const m = sentence.match(/(\d{1,4})\s*(?:of\s+\d+\s+)?(?:google\s+)?reviews?\s+(?:with\s+)?(?:no\s+(?:owner\s+)?reply|unanswered|unreplied)/i);
+  return m ? Number(m[1]) : undefined;
+}
+
+function photosFor(sentence: string | null): number | undefined {
+  if (!sentence) return undefined;
+  const m = sentence.match(/(\d{1,4})\s+photos?/i);
+  return m ? Number(m[1]) : undefined;
+}
+
+function hoursFor(sentence: string | null): boolean {
+  if (!sentence) return false;
+  return /(mon|tue|wed|thu|fri|sat|sun)[a-z]*[^.]{0,28}\d{1,2}(?::\d{2})?\s*(?:am|pm)/i.test(sentence) ||
+    /\b(open|closed)\b.{0,20}\d{1,2}(?::\d{2})?\s*(?:am|pm)/i.test(sentence);
+}
+
+function openedFor(content: string): string | undefined {
+  const text = String(content ?? '');
+  const since = text.match(/\b(?:since|opened in|opened|established in|established|serving since|founded in|founded)\s*(?:in\s*)?((?:19|20)\d{2})\b/i);
+  return since ? since[1] : undefined;
+}
+
+function websiteFor(url: string, content: string, ownDomain: boolean): Lead['website'] {
+  const explicitNone = /\b(no website|without a website|has no site|facebook page instead of (?:a )?(?:website|site)|only (?:uses? )?(?:a )?facebook)\b/i.test(content);
+  if (explicitNone) return { status: 'none' };
+  if (ownDomain) return { status: 'unknown', url };
+  return { status: 'unknown' };
+}
+
+function socialFor(url: string, content: string): Lead['social'] {
+  const text = `${url} ${content}`.toLowerCase();
+  const platforms: string[] = [];
+  if (text.includes('facebook.com')) platforms.push('Facebook');
+  if (text.includes('instagram.com')) platforms.push('Instagram');
+  if (!platforms.length) return { platforms: [], lastPostDays: null, known: false };
+  return { platforms, lastPostDays: null, known: true };
+}
+
+function slug(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+}
+
+async function search(query: string): Promise<{ title?: string; url: string; content?: string }[]> {
+  const res = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      query,
+      search_depth: 'basic',
+      max_results: Math.min(Number(leadsConfig.maxResultsPerQuery || 10), 20),
+      include_answer: false,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Tavily ${res.status}: ${body.slice(0, 160)}`);
+  }
+  const data = (await res.json()) as { results?: { title?: string; url: string; content?: string }[] };
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+function mergeFacts(existing: Lead, incoming: Lead): Lead {
+  const merged: Lead = { ...existing };
+  for (const key of ['business', 'category', 'neighborhood', 'country', 'countryCode', 'currency', 'phone', 'email', 'address', 'openedAt'] as const) {
+    if (incoming[key]) merged[key] = incoming[key] as never;
+  }
+  if (incoming.hoursListed) merged.hoursListed = true;
+  if (incoming.website.status !== 'unknown' || !merged.website.url) merged.website = { ...merged.website, ...incoming.website };
+  for (const [key, val] of Object.entries(incoming.google)) {
+    if (typeof val === 'number') merged.google = { ...merged.google, [key]: val };
+  }
+  if (incoming.social.known && !merged.social.known) merged.social = incoming.social;
+  const sources = [...(merged.sources ?? [])];
+  let added = false;
+  for (const source of incoming.sources) {
+    if (!sources.some((s) => s.url === source.url)) {
+      sources.push(source);
+      added = true;
+    }
+  }
+  merged.sources = sources;
+  if (added) merged.fetchedAt = incoming.fetchedAt;
+  return merged;
+}
+
+const { leads: existingLeads, storage } = await loadLeads();
+const leads: Lead[] = [...existingLeads];
+const nowIso = now.toISOString();
+const rejected = new Map<string, number>();
+let facts = 0;
+let newLeads = 0;
+let errors = 0;
+
+for (const plan of planned) {
+  try {
+    const results = await search(plan.query);
+    for (const result of results) {
+      const title = String(result.title ?? '');
+      const content = String(result.content ?? '');
+      const sentence = cleanName(title) ? factSentence(content, cleanName(title) as string) : null;
+      const candidatePhone = phoneFor(sentence);
+      const assessment = assessCandidate({ title, url: result.url, content }, candidatePhone);
+      if (!assessment.ok || !assessment.name) {
+        rejected.set(assessment.reason, (rejected.get(assessment.reason) ?? 0) + 1);
+        continue;
+      }
+      facts++;
+      const incoming: Lead = {
+        id: `search-${slug(assessment.name)}-${slug(plan.city)}-${plan.marketCode.toLowerCase()}`,
+        business: assessment.name,
+        category: plan.category,
+        neighborhood: plan.city,
+        country: plan.country,
+        countryCode: plan.marketCode,
+        currency: plan.currency,
+        website: websiteFor(result.url, `${title} ${content}`, assessment.ownDomain),
+        google: {},
+        social: socialFor(result.url, content),
+        branding: {},
+        sources: [{ url: result.url, title: title || undefined, seenAt: nowIso }],
+        fetchedAt: nowIso,
+        source: 'search',
+        status: 'new',
+        followUps: 0,
+        notes: [],
+        builds: [],
+      };
+      const phone = candidatePhone;
+      const email = emailFor(sentence);
+      if (phone) incoming.phone = phone;
+      if (email) incoming.email = email;
+      const rating = ratingFor(sentence);
+      const reviews = reviewsFor(sentence);
+      const unanswered = unansweredFor(sentence);
+      const photos = photosFor(sentence);
+      if (rating !== undefined) incoming.google.rating = rating;
+      if (reviews !== undefined) incoming.google.reviews = reviews;
+      if (unanswered !== undefined) incoming.google.unansweredReviews = unanswered;
+      if (photos !== undefined) incoming.google.photos = photos;
+      if (hoursFor(sentence)) incoming.hoursListed = true;
+      const opened = openedFor(`${title} ${content}`);
+      if (opened) incoming.openedAt = opened;
+
+      const dupIndex = leads.findIndex((l) => duplicateReason(l, incoming) !== null);
+      if (dupIndex >= 0) {
+        leads[dupIndex] = mergeFacts(leads[dupIndex], incoming);
+      } else {
+        leads.push(incoming);
+        newLeads++;
+      }
+    }
+    console.log(`  ${results.length} results · ${plan.city} · ${plan.query}`);
+  } catch (err) {
+    errors++;
+    console.warn(`  search failed (${plan.query}): ${err instanceof Error ? err.message : err}`);
+  }
+  await new Promise((r) => setTimeout(r, 250));
+}
+
+if (facts === 0 && errors === planned.length) {
+  console.error('\nEvery search failed. The leads file was not changed.');
+  process.exit(1);
+}
+
+leads.sort((a, b) => String(a.business).localeCompare(String(b.business)));
+await saveLeads(leads, nowIso);
+
+const names = leadsConfig.markets.map((m) => m.country).join(', ');
+console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.length} total`);
+console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
+for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${String(count).padStart(3)}  ${reason}`);
+console.log(`Markets this run: ${[...new Set(planned.map((p) => p.country))].join(', ')}. Rotating markets: ${names}.`);
+console.log(`Saved to ${storage === 'supabase' ? 'Supabase leads table' : leadsConfig.output} at ${nowIso}.`);
+console.log('Next: npm run enrich, then npm run send:batch. Re-running is safe.');
