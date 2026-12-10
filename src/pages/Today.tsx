@@ -16,9 +16,11 @@ export function TodayPage() {
   const sentToday = state.sent.filter((s) => s.date === date).length;
   const ready = emails.filter((e) => e.check.ok).length;
   const held = emails.length - ready;
+  const followUps = emails.filter((e) => e.kind === 'follow-up').length;
   const firstCall = calls[0];
 
   const next = (() => {
+    if (!state.leads.length) return 'Load real leads first: run the finder or import a CSV.';
     if (sentToday === 0) return `Send today’s ${emails.length} emails, then make ${calls.length} calls. Start with ${firstCall?.business ?? 'the top lead'}.`;
     if (ready > 0 && sentToday < emails.length) return `${ready} emails are still ready. Finish the batch, then call ${firstCall?.business ?? 'your top lead'}.`;
     if (firstCall) return `Emails are done for today. Call ${firstCall.business} first — ${scoreLead(firstCall).score} score, ${scoreLead(firstCall).bestOffer.label} fit.`;
@@ -37,10 +39,40 @@ export function TodayPage() {
           </p>
         </div>
         <div className="row">
-          <span className="chip warn">Sample data</span>
           <span className="chip">{emailConfig.daily.emailCap} emails a day max</span>
+          <span className="chip">{emailConfig.daily.followUpAfterDays}-day follow-up</span>
         </div>
       </div>
+
+      {state.loadStatus === 'error' && state.loadError ? (
+        <Notice tone="warn">
+          <span>
+            <strong>Leads did not load.</strong> {state.loadError}
+          </span>
+        </Notice>
+      ) : null}
+
+      {!state.leads.length ? (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <EmptyState
+            title="No leads loaded yet"
+            action={
+              <div className="row tight">
+                <button className="btn primary" onClick={() => navigate('/leads')}>
+                  Import a CSV
+                </button>
+                <button className="btn" onClick={() => navigate('/how')}>
+                  How loading works
+                </button>
+              </div>
+            }
+          >
+            This desk has no businesses in it and never falls back to made-up rows. Run <span className="mono">npm run find:leads</span> to
+            search Cleveland with Tavily and write <span className="mono">public/data/leads.json</span>, or import a spreadsheet on the Leads
+            page. When Supabase is configured the site reads that table instead.
+          </EmptyState>
+        </div>
+      ) : null}
 
       <div className="card" style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)', marginBottom: 12 }}>
         <div className="row spread" style={{ alignItems: 'flex-start' }}>
@@ -65,10 +97,11 @@ export function TodayPage() {
         <Stat value={`${Object.values(state.calls[date]?.done ?? {}).filter(Boolean).length}/${calls.length}`} label="Calls done" foot="Notes save as you type" />
       </div>
 
-      <Notice tone="warn">
+      <Notice>
         <span>
-          <strong>Sample data.</strong> All 60 businesses, phones and emails here are fictional (555-01xx, example.com). Add your own
-          leads with a CSV on the Leads page. Real Cleveland neighbourhoods are used for distance.
+          Every lead here came from a real search result or a CSV you imported, and every field that was not in the source stays empty.
+          Open a lead to see the source links under “Where this came from”. Follow-ups go out {emailConfig.daily.followUpAfterDays} days
+          after the first email, once, and never to a lead that replied.
         </span>
       </Notice>
 
@@ -82,9 +115,9 @@ export function TodayPage() {
         </button>
       </div>
 
-      {leads.length === 0 ? (
-        <EmptyState title="No leads yet" action={<button className="btn primary" onClick={() => navigate('/leads')}>Import a CSV</button>}>
-          Add a spreadsheet of Cleveland businesses on the Leads page. The site works without one, using the sample set.
+      {leads.length === 0 && state.leads.length > 0 ? (
+        <EmptyState title="No leads in today’s batch">
+          Every lead is contacted, replied, or held out. Run the finder again or import new rows on the Leads page.
         </EmptyState>
       ) : (
         <div className="lead-grid">
@@ -99,7 +132,8 @@ export function TodayPage() {
         <div className="stack-sm" style={{ marginTop: 8 }}>
           <div className="row spread">
             <span>
-              <strong>1. Send the email batch.</strong> <span className="small muted">One at a time, slow pace, 50 max.</span>
+              <strong>1. Send the email batch.</strong>{' '}
+              <span className="small muted">One at a time, slow pace, {emailConfig.daily.emailCap} max{followUps ? `, ${followUps} follow-up${followUps === 1 ? '' : 's'} due` : ''}.</span>
             </span>
             <button className="btn sm" onClick={() => navigate('/emails')}>
               {sentToday ? `${sentToday} sent` : 'Go to emails'}
