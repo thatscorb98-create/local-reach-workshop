@@ -1,7 +1,8 @@
-import { currencyForLead, leadsConfig, rulesConfig } from './rules';
-import type { Channel, ChannelOption, EmailInfo, Lead, OfferDecision } from './types';
+import { currencyForLead, leadsConfig, priceLabelFor, rulesConfig } from './rules';
+import type { Channel, ChannelOption, ChannelPlan, EmailInfo, Lead, OfferDecision } from './types';
 
 const trust = rulesConfig.emailTrust;
+const channelOrder = rulesConfig.channels.order;
 
 const PERSONAL = new Set(trust.personalDomains.map((d) => d.toLowerCase()));
 const BLOCKED = new Set([
@@ -120,12 +121,16 @@ export function socialUrlOf(lead: Lead): string | undefined {
   return lead.socialPage?.url ?? lead.enrichment?.socialUrl;
 }
 
-// Channels that are ready to use for this lead, best first. Call beats email,
-// email beats a form, a form beats social. The reason says why.
+// Channels that are ready to use for this lead, best first. The order lives in
+// config/rules.json: call 100, form 90, email 80, social 60. The reason says why.
 export function rankChannels(lead: Lead): ChannelOption[] {
   const options: ChannelOption[] = [];
   if (lead.phone && lead.phone.trim()) {
-    options.push({ channel: 'call', label: 'Call', value: lead.phone, reason: 'Phone number on file.', score: 100 });
+    options.push({ channel: 'call', label: 'Call', value: lead.phone, reason: 'Phone number on file.', score: channelOrder.call });
+  }
+  const formUrl = formUrlOf(lead);
+  if (formUrl) {
+    options.push({ channel: 'form', label: 'Contact form', value: formUrl, reason: 'The business has its own contact form.', score: channelOrder.form });
   }
   if (hasVerifiedEmail(lead) && lead.email) {
     options.push({
@@ -133,16 +138,12 @@ export function rankChannels(lead: Lead): ChannelOption[] {
       label: 'Email',
       value: lead.email,
       reason: lead.emailReason ?? 'Verified address on the business\'s own site.',
-      score: 90,
+      score: channelOrder.email,
     });
-  }
-  const formUrl = formUrlOf(lead);
-  if (formUrl) {
-    options.push({ channel: 'form', label: 'Contact form', value: formUrl, reason: 'The business has its own contact form.', score: 70 });
   }
   const socialUrl = socialUrlOf(lead);
   if (socialUrl) {
-    options.push({ channel: 'social', label: 'Social message', value: socialUrl, reason: 'Public Facebook or Instagram page.', score: 50 });
+    options.push({ channel: 'social', label: 'Social message', value: socialUrl, reason: 'Public Facebook or Instagram page.', score: channelOrder.social });
   }
   return options.sort((a, b) => b.score - a.score);
 }
@@ -166,10 +167,46 @@ export function emailNote(lead: Lead): string {
   return lead.emailReason ?? 'Unverified address kept for review only.';
 }
 
+// True only when the claim is true: no address on file, no form, and the site
+// was actually read. Never printed for a lead that has an address on the page.
+export function noEmailHook(lead: Lead): string {
+  if (lead.email && lead.email.trim()) return '';
+  if (formUrlOf(lead)) return '';
+  // Only when a site was read. With no site there is no page to have an address on.
+  if (!lead.website || !['ok', 'outdated', 'not_mobile'].includes(lead.website.status)) return '';
+  return 'I could not find an email address on your site. That is one of the things I fix.';
+}
+
+// One link, only when the owner has set a real demo (not the placeholder) and
+// the lead's category is on the list. It never calls the demo "your site".
+export function demoSentence(lead: Lead): string {
+  const demo = rulesConfig.demoSite;
+  if (!demo || demo.placeholder) return '';
+  const url = String(demo.url ?? '').trim();
+  if (!/^https:\/\/[^\s]+$/i.test(url)) return '';
+  if (/example\.(com|org|net)|localhost|\.invalid/i.test(url)) return '';
+  const own = domainOf(lead);
+  if (own && hostOf(url).endsWith(own)) return '';
+  const fits = demo.categories.length ? demo.categories.some((c) => c.toLowerCase() === lead.category.toLowerCase()) : true;
+  if (!fits) return '';
+  return `${demo.note} ${url}`;
+}
+
+// The monthly option is the next step, never a list. Any monthly service names
+// the three month minimum.
+export function monthlySentence(offer: OfferDecision, lead: Lead): string {
+  const money = rulesConfig.moneyModel;
+  const words = money.minMonthsWords;
+  if (offer.id === money.monthlyOffer) return `This is a monthly service, with a ${words} month minimum.`;
+  const monthly = priceLabelFor(money.monthlyOffer as 'social', offer.currency);
+  return `If you want ongoing work after that, the monthly option is social media at ${monthly} a month, with a ${words} month minimum.`;
+}
+
 // Short, plain form message. No subject line, no tracking, no invented facts.
 export function buildFormMessage(lead: Lead, offer: OfferDecision): string {
   const currency = currencyForLead(lead);
-  const price = offer.priceLabel;
+  const hook = noEmailHook(lead);
+  const demo = demoSentence(lead);
   const observation =
     lead.website.status === 'none'
       ? `I could not find a website for ${lead.business}.`
@@ -184,22 +221,69 @@ export function buildFormMessage(lead: Lead, offer: OfferDecision): string {
     `Hello,`,
     ``,
     observation,
-    `I make a simple ${offer.label.toLowerCase()} for local businesses. The price is ${price} ${offer.priceNote} (${currency}), and the first preview is free.`,
+    ...(hook ? [hook] : []),
+    `I make a simple ${offer.label.toLowerCase()} for local businesses. The price is ${offer.priceLabel} ${offer.priceNote} (${currency}), and the first preview is free.`,
+    monthlySentence(offer, lead),
+    ...(demo ? [``, demo] : []),
     `Could I send you a one-page preview for ${lead.business}? You can say no after you see it.`,
     ``,
     `${rulesConfig.sender.signatureName ?? 'Corbin Sullivan'}`,
     `${rulesConfig.sender.signatureBusiness ?? 'Local Reach Workshop'}`,
     `${rulesConfig.sender.signatureEmail ?? 'thatscorb98@gmail.com'}`,
   ];
-  return lines.join('\n');
+  return lines.filter((line, i) => line !== '' || i === 1 || lines[i - 1] !== '').join('\n');
 }
 
 export function channelCounts(leads: Lead[]): Record<Channel | 'none', number> {
-  const counts: Record<Channel | 'none', number> = { call: 0, email: 0, form: 0, social: 0, none: 0 };
+  const counts: Record<Channel | 'none', number> = { call: 0, form: 0, email: 0, social: 0, none: 0 };
   for (const lead of leads) {
     const best = bestChannel(lead);
     if (!best) counts.none += 1;
     else counts[best.channel] += 1;
   }
   return counts;
+}
+
+function usable(lead: Lead): boolean {
+  if (lead.doNotContact) return false;
+  return lead.status === 'new' || lead.status === 'contacted';
+}
+
+// The day's queue. Each lead is worked through the best channel it really has.
+// Channels are filled round-robin in rank order, so a call-heavy list cannot
+// crowd out the forms and emails that are ready.
+export function dailyPlan(leads: Lead[], limit = rulesConfig.channels.planLimit): ChannelPlan {
+  const order: Channel[] = (['call', 'form', 'email', 'social'] as Channel[]).sort((a, b) => channelOrder[b] - channelOrder[a]);
+  const buckets: Record<Channel, { lead: Lead; option: ChannelOption }[]> = { call: [], form: [], email: [], social: [] };
+  for (const lead of leads) {
+    if (!usable(lead)) continue;
+    const options = rankChannels(lead);
+    const best = options[0];
+    if (!best) continue;
+    buckets[best.channel].push({ lead, option: best });
+  }
+  const rows: { lead: Lead; option: ChannelOption }[] = [];
+  let took = true;
+  while (rows.length < limit && took) {
+    took = false;
+    for (const channel of order) {
+      const next = buckets[channel].shift();
+      if (!next) continue;
+      rows.push(next);
+      took = true;
+      if (rows.length >= limit) break;
+    }
+  }
+  const counts: Record<Channel | 'none', number> = { call: 0, form: 0, email: 0, social: 0, none: 0 };
+  for (const row of rows) counts[row.option.channel] += 1;
+  return { rows, counts, label: planLabel(counts) };
+}
+
+export function planLabel(counts: Record<Channel | 'none', number>): string {
+  const order: Channel[] = ['call', 'form', 'email', 'social'];
+  const parts = order
+    .filter((c) => counts[c] > 0)
+    .sort((a, b) => counts[b] - counts[a] || channelOrder[b] - channelOrder[a])
+    .map((c) => `${counts[c]} ${c}`);
+  return parts.length ? parts.join(', ') : 'no channel ready';
 }
