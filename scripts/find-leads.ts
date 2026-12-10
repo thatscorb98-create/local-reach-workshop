@@ -6,6 +6,7 @@
 //   npm run find:leads -- --dry-run     print the plan, no network call
 //   npm run find:leads -- --limit 12    fewer searches
 //   npm run find:leads -- --provider ddg  force one provider (debugging)
+//   npm run find:leads -- --trades home,pet --cities Cleveland,Lakewood
 //
 // Search goes through the provider layer in scripts/lib/search.ts: DuckDuckGo
 // first, Tavily only with a key, Bing as the last no-key fallback. No key is
@@ -81,8 +82,22 @@ const limitIdx = process.argv.indexOf('--limit');
 const limitOverride = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : null;
 const providerIdx = process.argv.indexOf('--provider');
 const onlyProvider = providerIdx >= 0 ? (process.argv[providerIdx + 1] as SearchProvider) : undefined;
+const tradesIdx = process.argv.indexOf('--trades');
+const onlyTrades = (tradesIdx >= 0 ? (process.argv[tradesIdx + 1] ?? '') : '')
+  .split(',')
+  .map((t) => t.trim())
+  .filter(Boolean);
+const citiesIdx = process.argv.indexOf('--cities');
+const onlyCities = (citiesIdx >= 0 ? (process.argv[citiesIdx + 1] ?? '') : '')
+  .split(',')
+  .map((c) => c.trim().toLowerCase())
+  .filter(Boolean);
 const now = new Date();
-const planned = dayPlan(now, limitOverride ?? leadsConfig.maxQueriesPerRun);
+const all = dayPlan(now, onlyTrades.length ? leadsConfig.maxQueriesPerRun * 4 : limitOverride ?? leadsConfig.maxQueriesPerRun);
+const planned = all
+  .filter((p) => !onlyTrades.length || onlyTrades.includes(p.categoryId))
+  .filter((p) => !onlyCities.length || onlyCities.includes(p.city.toLowerCase()))
+  .slice(0, onlyTrades.length ? limitOverride ?? all.length : all.length);
 
 if (dryRun) {
   const countries = [...new Set(planned.map((p) => p.country))];
@@ -309,6 +324,9 @@ for (const { plan, signal } of runs) {
         rememberSignal(title, result.url, plan);
         continue;
       }
+      // Bing ignores the city in the query, so every result must prove the city
+      // itself: the title or the snippet must name the market town or a town on
+      // the alias list. A URL alone does not count, and the rule is not loosened.
       const aliases = (sourcesJson.cityAliases as Record<string, string[]>)[plan.city] ?? [];
       const towns = [plan.city, ...aliases].map((t) => normalizeName(t)).filter((t) => t.length > 2);
       const hay = normalizeName(`${title} ${content}`);
@@ -323,6 +341,7 @@ for (const { plan, signal } of runs) {
         rejected.set(assessment.reason, (rejected.get(assessment.reason) ?? 0) + 1);
         continue;
       }
+      // Defence in depth: the market guard above already keeps the run US only.
       if (!isUsMarket(plan.marketCode) || plan.country !== 'United States') {
         rejected.set('not a US business', (rejected.get('not a US business') ?? 0) + 1);
         continue;
@@ -381,6 +400,10 @@ for (const { plan, signal } of runs) {
   }
 }
 
+// Search is polite and a shared machine gets blocked. The open map is the
+// second no-key source: real US businesses with a phone and often a website. It
+// fills the day to the target when search comes up short. It never invents a
+// fact: a shop with no website tag keeps an unknown website.
 const dailyTarget = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
 // The finder aims at rows the batch can use, not at raw lead count. A lead is
 // email-ready when it carries an address or a contact form. Keep working a city
@@ -410,6 +433,8 @@ let photonAdded = 0;
 let osmLine = '';
 let shortLine = '';
 
+// One city at a time: every source for that town until the day is full or the
+// sources are exhausted, then the next town in the Ohio list.
 if (dailyTarget > 0 && !allProvidersFailed) {
   for (const { city, state } of cities) {
     if (newLeads >= dailyTarget) break;
@@ -479,6 +504,8 @@ if (directoryBlocked.length) {
   console.log(`Directory pages blocked this machine, so they were dropped for the run: ${directoryBlocked.join(', ')}.`);
 }
 
+// One clear line when the day is short, with the reason, and the leads found
+// are kept. A lead is never invented to fill the gap.
 if (dailyTarget > 0 && newLeads < dailyTarget) {
   const reasons: string[] = [];
   const notInCity = [...rejected.entries()]
