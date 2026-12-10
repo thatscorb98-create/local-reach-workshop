@@ -6,6 +6,7 @@ import { emailConfig, scoreLead } from '../src/lib/scoring';
 import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote, dailyPlan, planLabel, noEmailHook, demoSentence, monthlySentence, channelCounts } from '../src/lib/channels';
 import { classifyReply, draftReply, recordReply } from '../src/lib/replies';
 import { buildWeeklyReport } from '../src/lib/report';
+import { learn, summarizeBuckets } from '../src/lib/experiments';
 import { day, lead, now, pass } from './lib/testKit';
 
 // 11. One changer at a time: 30-send bucket promotes a winner and logs it.
