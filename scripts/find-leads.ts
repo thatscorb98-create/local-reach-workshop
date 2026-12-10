@@ -309,9 +309,6 @@ for (const { plan, signal } of runs) {
         rememberSignal(title, result.url, plan);
         continue;
       }
-      // Bing ignores the city in the query, so every result must prove the city
-      // itself: the title or the snippet must name the market town or a town on
-      // the alias list. A URL alone does not count, and the rule is not loosened.
       const aliases = (sourcesJson.cityAliases as Record<string, string[]>)[plan.city] ?? [];
       const towns = [plan.city, ...aliases].map((t) => normalizeName(t)).filter((t) => t.length > 2);
       const hay = normalizeName(`${title} ${content}`);
@@ -326,7 +323,6 @@ for (const { plan, signal } of runs) {
         rejected.set(assessment.reason, (rejected.get(assessment.reason) ?? 0) + 1);
         continue;
       }
-      // Defence in depth: the market guard above already keeps the run US only.
       if (!isUsMarket(plan.marketCode) || plan.country !== 'United States') {
         rejected.set('not a US business', (rejected.get('not a US business') ?? 0) + 1);
         continue;
@@ -385,10 +381,6 @@ for (const { plan, signal } of runs) {
   }
 }
 
-// Search is polite and a shared machine gets blocked. The open map is the
-// second no-key source: real US businesses with a phone and often a website. It
-// fills the day to the target when search comes up short. It never invents a
-// fact: a shop with no website tag keeps an unknown website.
 const dailyTarget = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
 // The finder aims at rows the batch can use, not at raw lead count. A lead is
 // email-ready when it carries an address or a contact form. Keep working a city
@@ -418,8 +410,6 @@ let photonAdded = 0;
 let osmLine = '';
 let shortLine = '';
 
-// One city at a time: every source for that town until the day is full or the
-// sources are exhausted, then the next town in the Ohio list.
 if (dailyTarget > 0 && !allProvidersFailed) {
   for (const { city, state } of cities) {
     if (newLeads >= dailyTarget) break;
@@ -440,3 +430,124 @@ if (dailyTarget > 0 && !allProvidersFailed) {
     }
 
     const photon = await topUpFromPhoton(leads, [{ city, state }], dailyTarget, newLeads, nowIso);
+    leads.splice(0, leads.length, ...photon.leads);
+    photonAdded += photon.added;
+    newLeads += photon.added;
+    facts += photon.added;
+    for (const line of photon.failed) console.warn(`  photon failed: ${line}`);
+
+    if (sourcesConfig.nominatim.enabled) {
+      const nomi = await topUpFromNominatim(leads, city, state, sourcesConfig.nominatim.terms, dailyTarget, newLeads, nowIso);
+      leads.splice(0, leads.length, ...nomi.leads);
+      newLeads += nomi.added;
+      facts += nomi.added;
+      console.log(`Nominatim: ${city} ${nomi.added} new (${nomi.asked} asked, ${nomi.cached} cached).`);
+      for (const line of nomi.failed.slice(0, 2)) console.warn(`  nominatim: ${line}`);
+    }
+
+    if (emailReadyIn(city) >= emailTarget) {
+      console.log(`${city}: ${emailTarget} email-ready leads reached, next city.`);
+      continue;
+    }
+
+    if (sourcesConfig.directory.enabled && !directoryBlocked.length) {
+      for (const term of ['barber', 'bakery', 'restaurant']) {
+        if (newLeads >= dailyTarget || directoryBlocked.length) break;
+        const dir = await topUpFromDirectory(
+          leads,
+          city,
+          state,
+          term,
+          sourcesConfig.directory,
+          sourcesConfig.cityAliases[city] ?? [],
+          dailyTarget,
+          newLeads,
+          nowIso,
+        );
+        leads.splice(0, leads.length, ...dir.leads);
+        newLeads += dir.added;
+        facts += dir.added;
+        if (dir.blocked.length) directoryBlocked.push(...dir.blocked);
+        if (dir.provider) directoryLine.push(`${dir.provider} ${dir.added}`);
+        for (const line of dir.failed.slice(0, 2)) console.warn(`  directory: ${line}`);
+      }
+    }
+  }
+}
+
+if (directoryBlocked.length) {
+  console.log(`Directory pages blocked this machine, so they were dropped for the run: ${directoryBlocked.join(', ')}.`);
+}
+
+if (dailyTarget > 0 && newLeads < dailyTarget) {
+  const reasons: string[] = [];
+  const notInCity = [...rejected.entries()]
+    .filter(([reason]) => reason.startsWith('not in this city'))
+    .reduce((sum, [, count]) => sum + count, 0);
+  if (notInCity) reasons.push(`${notInCity} search results did not name the city`);
+  if (mapFailures.length) reasons.push(`map boxes failed (${mapFailures[0]})`);
+  if (directoryBlocked.length) reasons.push(`directory blocked (${directoryBlocked[0]})`);
+  if (!reasons.length) reasons.push('no source returned a new business');
+  shortLine = `Short of the daily target: ${newLeads} of ${dailyTarget} new leads. Reason: ${reasons.join('; ')}.`;
+}
+
+if (facts === 0) {
+  const rejectedTotal = [...rejected.values()].reduce((a, b) => a + b, 0);
+  if (rejectedTotal) {
+    console.error('\nWhy nothing was kept:');
+    for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) {
+      console.error(`  ${String(count).padStart(3)}  ${reason}`);
+    }
+  }
+  console.error('\nNo business facts were kept, so the leads file was not changed.');
+  if (usedProviders.size) console.error(`Providers that answered: ${[...usedProviders.keys()].join(', ')}.`);
+  process.exit(1);
+}
+
+leads.sort((a, b) => String(a.business).localeCompare(String(b.business)));
+await saveLeads(leads, nowIso);
+
+for (const signal of signals) {
+  if (leads.some((l) => normalizeName(l.business) === normalizeName(signal.business) && l.neighborhood.toLowerCase() === signal.city.toLowerCase())) {
+    signal.status = 'known';
+  }
+}
+await saveSignals(signals);
+
+const names = leadsConfig.markets.map((m) => m.country).join(', ');
+const target = Number((leadsConfig as unknown as { minLeadsPerRun?: number }).minLeadsPerRun ?? 0);
+// The one report the owner asked for: kept, and of those email-ready, by trade.
+const byTrade = new Map<string, { kept: number; email: number; form: number }>();
+for (const l of leads) {
+  const group = tradeGroupFor(l);
+  const row = byTrade.get(group) ?? { kept: 0, email: 0, form: 0 };
+  row.kept += 1;
+  if (l.email?.trim()) row.email += 1;
+  if (l.contactForm) row.form += 1;
+  byTrade.set(group, row);
+}
+console.log('\nPer trade group: kept · email-ready · email · form');
+for (const [group, row] of [...byTrade.entries()].sort((a, b) => b[1].kept - a[1].kept)) {
+  console.log(`  ${group.padEnd(9)} ${String(row.kept).padStart(4)} · ${String(row.email + row.form).padStart(3)} · ${String(row.email).padStart(3)} · ${String(row.form).padStart(3)}`);
+}
+console.log(`\n${facts} business facts kept · ${newLeads} new leads · ${leads.length} total`);
+if (target > 0) {
+  const countries = [...new Set(leads.map((l) => l.countryCode ?? ''))].filter(Boolean);
+  console.log(`New US leads: ${newLeads} of the daily target ${target}.`);
+  if (newLeads < target) console.log(`Below the daily target. ${shortLine}`);
+  const foreign = countries.filter((c) => c !== 'US');
+  if (foreign.length) console.log(`Leads outside the US in the file (kept from an older run): ${foreign.join(', ')}.`);
+}
+console.log(`Found by: ${[...usedProviders.entries()].map(([p, t]) => `${p} ${t.searches} search${t.searches === 1 ? '' : 'es'}/${t.results} results`).join(' · ') || 'none'}${osmAdded ? ` · OpenStreetMap ${osmAdded} leads` : ''}${photonAdded ? ` · Photon ${photonAdded} leads` : ''}.`);
+if (osmLine) console.log(osmLine);
+if (photonAdded) console.log(`Photon · OpenStreetMap: ${photonAdded} new leads.`);
+if (shortLine) console.log(shortLine);
+const blockedNow = blockedProviders();
+if (blockedNow.length) console.log(`Blocked this run (no further requests): ${blockedNow.join(', ')}.`);
+console.log(`Rejected ${[...rejected.values()].reduce((a, b) => a + b, 0)} results as not a single business:`);
+for (const [reason, count] of [...rejected.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${String(count).padStart(3)}  ${reason}`);
+const pending = signals.filter((s) => s.status === 'new').length;
+console.log(`Article signals: ${signalPlans.length} searched this run · ${pending} waiting for a name search.`);
+console.log(`Markets this run: ${[...new Set(planned.map((p) => p.country))].join(', ')}. Rotating markets: ${names}.`);
+console.log(`Saved to ${storage === 'supabase' ? 'Supabase leads table' : leadsConfig.output} at ${nowIso}.`);
+console.log('Next: npm run enrich, then npm run send:batch. Re-running is safe.');
