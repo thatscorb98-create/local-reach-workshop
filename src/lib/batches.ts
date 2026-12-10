@@ -1,60 +1,122 @@
-import type { EmailCheck, EmailDraft, Lead } from './types';
-import { scoreLead } from './scoring';
-import { buildDraft, checkEmail } from './emails';
-import { emailConfig, scoringConfig } from './scoring';
+import type { EmailCheck, EmailDraft, EmailKind, Lead } from './types';
+import { emailConfig, scoreLead, scoringConfig } from './scoring';
+import { buildDraft, buildFollowUpDraft, checkEmail } from './emails';
 
 export interface EmailRow {
   lead: Lead;
-  draft: EmailDraft;
+  kind: EmailKind;
+  draft: EmailDraft | null;
   check: EmailCheck;
   sentAt?: string;
 }
 
-export function emailEligibility(lead: Lead): string | null {
-  if (lead.status === 'opted_out') return 'Opted out';
-  if (lead.status === 'contacted') return 'Already contacted';
-  if (!lead.email) return 'No email';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const heldFor = (reason: string): EmailCheck => ({ ok: false, failures: [reason], words: 0 });
+
+export function followUpAfterDays(): number {
+  return emailConfig.daily.followUpAfterDays ?? 4;
+}
+
+// One first email, at most one follow-up. The count comes from the lead's own
+// record, so the site and the scheduler agree.
+export function sendsFor(lead: Lead): number {
+  const followUps = lead.followUps ?? 0;
+  if (lead.contactedAt || lead.lastSentAt || lead.status === 'contacted' || lead.status === 'replied' || lead.status === 'bounced' || lead.status === 'opted_out') {
+    return 1 + followUps;
+  }
+  return 0;
+}
+
+export function lastSentFor(lead: Lead): string | undefined {
+  return lead.lastSentAt ?? lead.contactedAt;
+}
+
+export function followUpDueAt(lead: Lead): Date | null {
+  const last = lastSentFor(lead);
+  if (!last) return null;
+  return new Date(new Date(last).getTime() + followUpAfterDays() * DAY_MS);
+}
+
+// Returns null only when this lead may receive an email today. Anything else
+// is a human-readable reason it is held.
+export function emailEligibility(lead: Lead, now = new Date()): string | null {
+  if (lead.doNotContact || lead.status === 'opted_out') return 'Do not contact';
+  if (lead.status === 'replied') return 'Replied — no more email';
+  if (lead.status === 'bounced') return 'Bounced';
+  if (!lead.email?.trim()) return 'No email';
+  const sends = sendsFor(lead);
+  if (sends >= 2) return 'Two emails already sent';
+  if (sends === 1) {
+    const due = followUpDueAt(lead);
+    if (!due) return 'Follow-up needs a send date';
+    if (now.getTime() < due.getTime()) {
+      return `Follow-up on ${due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    }
+  }
   return null;
 }
 
-export function emailBatch(leads: Lead[], sent: { leadId: string; date: string }[], date: string): Lead[] {
-  const cap = emailConfig.daily.emailCap;
-  const sentToday = new Set(sent.filter((s) => s.date === date).map((s) => s.leadId));
-  const sentBefore = new Set(sent.filter((s) => s.date !== date).map((s) => s.leadId));
-  const eligible = leads
-    .filter((l) => emailEligibility(l) === null && !sentBefore.has(l.id))
-    .sort((a, b) => {
-      const aToday = sentToday.has(a.id) ? 1 : 0;
-      const bToday = sentToday.has(b.id) ? 1 : 0;
-      if (aToday !== bToday) return bToday - aToday;
-      return scoreLead(b).score - scoreLead(a).score;
-    });
-  return eligible.slice(0, Math.max(cap, eligible.filter((l) => sentToday.has(l.id)).length));
+export function emailKindFor(lead: Lead): EmailKind {
+  return sendsFor(lead) === 0 ? 'first' : 'follow-up';
 }
 
-export function emailRows(leads: Lead[], sent: { leadId: string; date: string; at: string }[], date: string, variants: Record<string, number>): EmailRow[] {
-  return emailBatch(leads, sent, date).map((lead) => {
+function byScore(a: Lead, b: Lead): number {
+  return scoreLead(b).score - scoreLead(a).score;
+}
+
+// The day's queue: top first emails, then any follow-ups that are due, inside
+// the same daily cap. Follow-ups wait behind new leads.
+export function emailQueue(
+  leads: Lead[],
+  sent: { leadId: string; date: string }[],
+  date: string,
+  now = new Date(),
+): { lead: Lead; kind: EmailKind }[] {
+  const cap = emailConfig.daily.emailCap;
+  const sentToday = new Set(sent.filter((s) => s.date === date).map((s) => s.leadId));
+  const eligible = leads.filter((l) => emailEligibility(l, now) === null && !sentToday.has(l.id));
+  const firsts = eligible.filter((l) => sendsFor(l) === 0).sort(byScore).slice(0, cap);
+  const room = Math.max(0, cap - firsts.length);
+  const followUps = eligible
+    .filter((l) => sendsFor(l) === 1)
+    .sort((a, b) => (lastSentFor(a) ?? '').localeCompare(lastSentFor(b) ?? ''))
+    .slice(0, room);
+  return [...firsts, ...followUps].map((lead) => ({ lead, kind: emailKindFor(lead) }));
+}
+
+export function emailRows(leads: Lead[], sent: { leadId: string; date: string; at: string; kind?: EmailKind }[], date: string, variants: Record<string, number>): EmailRow[] {
+  return emailQueue(leads, sent, date).map(({ lead, kind }) => {
     const offer = scoreLead(lead).bestOffer;
-    const draft = buildDraft(lead, offer, emailConfig, variants[lead.id] ?? 0, scoringConfig.thresholds.manyUnanswered);
-    return {
-      lead,
-      draft,
-      check: checkEmail(draft, lead, offer, emailConfig),
-      sentAt: sent.find((s) => s.leadId === lead.id)?.at,
-    };
+    const draft =
+      kind === 'first'
+        ? buildDraft(lead, offer, emailConfig, variants[lead.id] ?? 0, scoringConfig.thresholds.manyUnanswered)
+        : buildFollowUpDraft(lead, offer, emailConfig, scoringConfig.thresholds.manyUnanswered);
+    const sentAt = [...sent].reverse().find((s) => s.leadId === lead.id)?.at;
+    if (!draft) {
+      return {
+        lead,
+        kind,
+        draft: null,
+        check: heldFor('No factual observation in this lead’s data, so no email is written.'),
+        sentAt,
+      };
+    }
+    return { lead, kind, draft, check: checkEmail(draft, lead, offer, emailConfig), sentAt };
   });
 }
 
 export function callsBatch(leads: Lead[], date: string, sent: { leadId: string }[]): Lead[] {
+  void date;
   return leads
-    .filter((l) => l.status === 'new' && l.phone && !sent.some((s) => s.leadId === l.id))
+    .filter((l) => l.status === 'new' && !l.doNotContact && l.phone && !sent.some((s) => s.leadId === l.id))
     .sort((a, b) => scoreLead(b).score - scoreLead(a).score)
     .slice(0, emailConfig.daily.callBatch);
 }
 
 export function todayLeads(leads: Lead[]): Lead[] {
   return leads
-    .filter((l) => l.status !== 'opted_out')
+    .filter((l) => !l.doNotContact && l.status !== 'opted_out' && l.status !== 'replied' && l.status !== 'bounced')
     .sort((a, b) => scoreLead(b).score - scoreLead(a).score)
     .slice(0, emailConfig.daily.leadBatch);
 }
@@ -62,19 +124,25 @@ export function todayLeads(leads: Lead[]): Lead[] {
 export function callScript(lead: Lead): string {
   const { bestOffer } = scoreLead(lead);
   const siteLine: Record<string, string> = {
-    none: 'there is no website on your Google listing',
-    broken: 'the website link on your Google listing does not load',
+    none: 'there is no website for you online that I could find',
+    broken: 'the website link on your listing does not load',
     outdated: 'your website looks out of date next to other local sites',
     not_mobile: 'your website is hard to use on a phone',
     ok: 'your website is in good shape',
+    unknown: 'I could not tell from the search results how your website is doing',
   };
-  const unanswered = lead.google.unansweredReviews;
-  return [
-    `Hi, this is Corbin from Local Reach Workshop. Is this a good time to talk about ${lead.business}?`,
-    `I'm calling businesses in ${lead.neighborhood}. I noticed ${siteLine[lead.website.status] ?? siteLine.ok}. You have ${lead.google.rating.toFixed(1)} stars from ${lead.google.reviews} reviews, and ${unanswered} ${unanswered === 1 ? 'review' : 'reviews'} with no reply.`,
-    `I help local shops with ${bestOffer.label.toLowerCase()} work — ${bestOffer.priceLabel} ${bestOffer.priceNote}.`,
-    `I can put together a preview for ${lead.business} and send it today, no charge and no commitment. Would that be useful?`,
-    `If they ask about time: the preview takes a day, the full work about a week.`,
-    `If they say not now: no problem, I'll send the preview by email and you can look when it suits.`,
-  ].join('\n\n');
+  const g = lead.google;
+  const lines = [`Hi, this is Corbin from Local Reach Workshop. Is this a good time to talk about ${lead.business}?`];
+  lines.push(`I'm calling businesses in ${lead.neighborhood}. From what I found, ${siteLine[lead.website.status] ?? siteLine.unknown}.`);
+  if (typeof g.rating === 'number' || typeof g.reviews === 'number') {
+    const rating = typeof g.rating === 'number' ? `${g.rating.toFixed(1)} stars` : 'a rating I could not confirm';
+    const reviews = typeof g.reviews === 'number' ? `${g.reviews} reviews` : 'a review count I could not confirm';
+    const unanswered = typeof g.unansweredReviews === 'number' ? `, and ${g.unansweredReviews} of them with no reply` : '';
+    lines.push(`Your listing shows ${rating} from ${reviews}${unanswered}.`);
+  }
+  lines.push(`I help local shops with ${bestOffer.label.toLowerCase()} work — ${bestOffer.priceLabel} ${bestOffer.priceNote}.`);
+  lines.push(`I can put together a preview for ${lead.business} and send it today, no charge and no commitment. Would that be useful?`);
+  lines.push('If they ask about time: the preview takes a day, the full work about a week.');
+  lines.push("If they say not now: no problem, I'll send the preview by email and you can look when it suits.");
+  return lines.join('\n\n');
 }
