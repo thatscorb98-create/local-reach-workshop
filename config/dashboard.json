@@ -1,0 +1,56 @@
+{
+  "version": "1.0.0",
+  "note": "Every choice the phone dashboard makes: who may sign in, the call outcomes, the deal stages and the reply rules. The offers and prices stay in config/offers.json, which this page also reads. Change a label or a rule here, not in the code.",
+  "business": {
+    "name": "Local Reach Workshop",
+    "owner": "Corbin Sullivan",
+    "email": "thatscorb98@gmail.com",
+    "address": "1223 Argonne Rd, South Euclid, OH 44121"
+  },
+  "signIn": {
+    "email": "thatscorb98@gmail.com",
+    "title": "Sign in",
+    "blurb": "We send a sign-in link to this address. No password.",
+    "button": "Send the link",
+    "sent": "Check your email. The link signs you in on this phone.",
+    "invalid": "That link has expired. Send a new one."
+  },
+  "money": { "currency": "USD", "symbol": "$" },
+  "calls": {
+    "perDay": 20,
+    "minScore": 0,
+    "note": "The phone list is the top scored leads with a phone, at most perDay. Raise minScore to 50 to keep only leads above the desk's need gate."
+  },
+  "callOutcomes": [
+    { "id": "no_answer", "label": "No answer", "dealStage": null, "close": false },
+    { "id": "call_back", "label": "Call back", "dealStage": null, "close": false },
+    { "id": "not_interested", "label": "Not interested", "dealStage": null, "close": true },
+    { "id": "quote", "label": "Wants a quote", "dealStage": "quoted", "close": false },
+    { "id": "sold", "label": "Sold", "dealStage": "won", "close": true }
+  ],
+  "dealStages": [
+    { "id": "quoted", "label": "Quoted", "kind": "quoted" },
+    { "id": "won", "label": "Won", "kind": "won" },
+    { "id": "lost", "label": "Lost", "kind": "lost" }
+  ],
+  "reply": {
+    "maxWords": 120,
+    "greeting": "Hi,",
+    "thanks": "Thanks for writing back about {{business}}.",
+    "priceLine": "The {{offer}} is {{price}} {{priceNote}}.",
+    "callLine": "I can call you. Which day and time suits you?",
+    "previewLine": "Would you like me to send a one-page preview first?",
+    "nextStepLine": "If you want to go ahead, reply with the best number to reach you.",
+    "signature": [
+      "Corbin Sullivan, Local Reach Workshop",
+      "thatscorb98@gmail.com",
+      "1223 Argonne Rd, South Euclid, OH 44121"
+    ],
+    "optOut": "If you would rather not hear from me, reply stop and I will not write again.",
+    "banned": ["ai", "artificial intelligence", "chatbot", "automated", "!", "—", "–", "emoji", "list:", "•"]
+  },
+  "calendar": {
+    "weekStartsOn": 0,
+    "timeZone": "America/New_York"
+  }
+}
