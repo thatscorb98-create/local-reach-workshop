@@ -48,7 +48,7 @@ function reviewsFor(lead: Lead): { stars: number; name: string; text: string }[]
     {
       stars: 4,
       name: `${firsts[(h + 5) % firsts.length]} M.`,
-      text: `Easy to find on ${lead.address.split(',')[0]} and the place was clean. Only wish they opened earlier on weekdays.`,
+      text: `Easy to find on ${(lead.address ?? lead.neighborhood).split(',')[0]} and the place was clean. Only wish they opened earlier on weekdays.`,
     },
   ];
 }
@@ -65,7 +65,7 @@ export function buildDeliverable(lead: Lead, record: BuildRecord): string {
     `A ${lead.category} in ${lead.neighborhood} that people come back to.`;
   const cta = record.form.detail2.trim() || 'Call us today';
   const prepared = new Date(record.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  const phone = lead.phone || '(216) 555-0100';
+  const phone = lead.phone ?? '';
 
   const shell = (title: string, inner: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -130,8 +130,8 @@ export function buildDeliverable(lead: Lead, record: BuildRecord): string {
       <h1>${esc(lead.business)}</h1>
       <p class="lede" style="margin-top:18px">${esc(tagline)}</p>
       <div class="row" style="margin-top:26px">
-        <a class="btn" href="tel:${esc(phone)}">${esc(cta)}</a>
-        <span style="font-size:14px;opacity:.75">${esc(lead.address)}</span>
+        ${phone ? `<a class="btn" href="tel:${esc(phone)}">${esc(cta)}</a>` : `<span class="btn">${esc(cta)}</span>`}
+        <span style="font-size:14px;opacity:.75">${esc(lead.address ?? lead.neighborhood)}</span>
       </div>
     </section>
     <section class="grid two" style="padding:10px 0 34px">
