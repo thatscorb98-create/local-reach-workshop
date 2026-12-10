@@ -1,4 +1,4 @@
-import { currencyForLead, leadsConfig, priceLabelFor, rulesConfig } from './rules';
+import { leadsConfig, priceLabelFor, rulesConfig } from './rules';
 import type { Channel, ChannelOption, ChannelPlan, EmailInfo, Lead, OfferDecision } from './types';
 
 const trust = rulesConfig.emailTrust;
@@ -79,14 +79,14 @@ export function verifyEmail(rawEmail: string, lead: Pick<Lead, 'business' | 'web
 
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return { ...base, reason: 'Not a valid address.' };
   if (!site) return { ...base, reason: 'The lead has no own website to check against.' };
-  if (source !== site) return { ...base, reason: 'The page is not on the business\'s own site.' };
+  if (source !== site) return { ...base, reason: 'The page is not on the business's own site.' };
   if (blockedDomain(emailDomain)) return { ...base, reason: `Email domain ${emailDomain} belongs to a directory, booking site or web builder.` };
   if (personalHints.some((h) => emailDomain.includes(h))) {
     const local = email.split('@')[0] ?? '';
     if (rulesConfig.enrichment.ignoreEmailsLocal.includes(local) || leadsConfig.directoryHosts.some((d) => local === d)) {
       return { ...base, reason: 'A generic address on a personal mail domain.' };
     }
-    return { ...base, status: 'verified', reason: 'Personal mailbox found on the business\'s own site.' };
+    return { ...base, status: 'verified', reason: 'Personal mailbox found on the business's own site.' };
   }
   if (registrableDomain(emailDomain) === site) {
     return { ...base, status: 'verified', reason: 'Email domain matches the business website.' };
@@ -137,7 +137,7 @@ export function rankChannels(lead: Lead): ChannelOption[] {
       channel: 'email',
       label: 'Email',
       value: lead.email,
-      reason: lead.emailReason ?? 'Verified address on the business\'s own site.',
+      reason: lead.emailReason ?? 'Verified address on the business's own site.',
       score: channelOrder.email,
     });
   }
@@ -189,7 +189,7 @@ export function demoSentence(lead: Lead): string {
   if (own && hostOf(url).endsWith(own)) return '';
   const fits = demo.categories.length ? demo.categories.some((c) => c.toLowerCase() === lead.category.toLowerCase()) : true;
   if (!fits) return '';
-  return `${demo.note} ${url}`;
+  return `${demo.note} ${url}.`;
 }
 
 // The monthly option is the next step, never a list. Any monthly service names
@@ -204,7 +204,8 @@ export function monthlySentence(offer: OfferDecision, lead: Lead): string {
 
 // Short, plain form message. No subject line, no tracking, no invented facts.
 export function buildFormMessage(lead: Lead, offer: OfferDecision): string {
-  const currency = currencyForLead(lead);
+  // One price, written once: "$349, one time" or "$199 per month".
+  const priceText = offer.priceNote === 'per month' ? `${offer.priceLabel} per month` : `${offer.priceLabel}, ${offer.priceNote}`;
   const hook = noEmailHook(lead);
   const demo = demoSentence(lead);
   const observation =
@@ -222,7 +223,7 @@ export function buildFormMessage(lead: Lead, offer: OfferDecision): string {
     ``,
     observation,
     ...(hook ? [hook] : []),
-    `I make a simple ${offer.label.toLowerCase()} for local businesses. The price is ${offer.priceLabel} ${offer.priceNote} (${currency}), and the first preview is free.`,
+    `I make a simple ${offer.label.toLowerCase()} for local businesses. The price is ${priceText}, and the first preview is free.`,
     monthlySentence(offer, lead),
     ...(demo ? [``, demo] : []),
     `Could I send you a one-page preview for ${lead.business}? You can say no after you see it.`,
