@@ -17,6 +17,8 @@ import { buildDraft, buildFollowUpDraft, checkEmail } from '../src/lib/emails';
 import { assertConfig, rulesConfig } from '../src/lib/rules';
 import { leadEconomics, emailCost } from '../src/lib/economics';
 import { warmupStatus } from '../src/lib/warmup';
+import { rampConfig, rampStep } from '../src/lib/ramp';
+import { sendStop } from '../src/lib/sendstop';
 import { demoUrlFor, hasVerifiedEmail } from '../src/lib/channels';
 import { isFixtureLead } from '../src/lib/fixtures';
 import { noDraftReason, recentUses, varietyConflict, type VarietyUse } from '../src/lib/variety';
@@ -57,6 +59,10 @@ const warm = warmupStatus(
 );
 const warmCap = Math.min(emailConfig.daily.emailCap, warm.remaining);
 console.log(`Warm-up: ${warm.note}`);
+const ramp = rampStep();
+console.log(
+  `Ramp ${rampConfig.state}: cap ${ramp.current.cap} a day · next ${ramp.next?.cap ?? ramp.current.cap} only after a day with 0 bounces and 0 complaints · ${emailConfig.daily.sendDelaySeconds / 60} min gap · one email per business.`,
+);
 if (!dryRun && warm.remaining === 0) {
   console.log('No sends left in today\'s warm-up step. Nothing was sent.');
   process.exit(0);
@@ -110,6 +116,7 @@ if (!selected.length) {
 let sent = 0;
 let failed = 0;
 let heldCount = 0;
+let stopped: { business: string; note: string } | null = null;
 
 for (const [index, { lead, kind }] of selected.entries()) {
   const offer = scoreLead(lead).bestOffer;
@@ -192,8 +199,36 @@ for (const [index, { lead, kind }] of selected.entries()) {
     });
     sent++;
   } catch (err) {
-    failed++;
     const message = err instanceof Error ? err.message : String(err);
+    // A bounce or a refusal stops the whole batch at once. The send is not
+    // counted, the reason goes to the log, and the lead is marked bounced so
+    // the warm-up holds.
+    const stop = sendStop(message);
+    if (stop.stop) {
+      const at = new Date().toISOString();
+      console.error(`     STOP — ${stop.note}`);
+      await logEmail({
+        leadId: lead.id,
+        business: lead.business,
+        to: lead.email,
+        kind,
+        subject: draft.subject,
+        provider: cfg.provider,
+        ok: false,
+        status: 'stopped',
+        error: stop.note,
+        body: draft.body,
+        tokens,
+        offerId: draft.offer.id,
+        at,
+      }).catch(() => {});
+      if (stop.markBounced) {
+        await saveLead({ ...lead, status: 'bounced', bouncedAt: at }).catch(() => {});
+      }
+      stopped = { business: lead.business, note: stop.note };
+      break;
+    }
+    failed++;
     console.error(`     failed: ${message}`);
     await logEmail({
       leadId: lead.id,
@@ -217,5 +252,9 @@ for (const [index, { lead, kind }] of selected.entries()) {
 console.log(
   `\n${dryRun ? 'Dry run: nothing was sent.' : `Sent ${sent} of ${selected.length}.`} ${heldCount ? `${heldCount} held by the strict check.` : ''}${failed ? ` ${failed} failed.` : ''}`,
 );
+if (stopped) {
+  console.log(`Batch stopped on ${stopped.business}. ${stopped.note}`);
+  console.log(`Send log: data/send-log.jsonl${storage === 'supabase' ? ' and the Supabase emails table' : ''}. No send after the stop.`);
+}
 if (!dryRun && sent > 0) console.log(`Send log: data/send-log.jsonl${storage === 'supabase' ? ' and the Supabase emails table' : ''}.`);
-process.exit(failed > 0 ? 1 : 0);
+process.exit(stopped || failed > 0 ? 1 : 0);
