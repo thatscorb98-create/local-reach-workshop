@@ -25,10 +25,34 @@ function shortBusiness(name: string): string {
   return (atSpace > 12 ? cut.slice(0, atSpace) : cut).replace(/[,.;:-]+$/, '').trim();
 }
 
+// A place name never appears twice in a subject. A business name can already
+// hold its city ("Home Bakeries in Cleveland"), and a subject that adds it again
+// would read "Home Bakeries in Cleveland in Cleveland". The extra place phrase
+// is removed, so the subject stays "About Home Bakeries in Cleveland".
+export function cleanSubject(subject: string, lead: Lead): string {
+  const city = String(lead.neighborhood ?? '').split(',')[0].trim();
+  let out = String(subject ?? '').replace(/\s+/g, ' ').trim();
+  if (!city) return out;
+  const escaped = city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const mention = new RegExp(`\\b${escaped}\\b`, 'gi');
+  const inCity = new RegExp(`\\s+in\\s+${escaped}\\b`, 'gi');
+  const count = (text: string): number => (text.match(mention) ?? []).length;
+  const allowed = Math.max(1, count(String(lead.business ?? '')));
+  for (let guard = 0; guard < 5 && count(out) > allowed; guard += 1) {
+    const found = out.match(inCity);
+    if (!found || !found.length) break;
+    const phrase = found[found.length - 1];
+    const at = out.toLowerCase().lastIndexOf(phrase.toLowerCase());
+    if (at < 0) break;
+    out = `${out.slice(0, at)}${out.slice(at + phrase.length)}`.replace(/\s+/g, ' ').trim();
+  }
+  return out.replace(/[\s,;:.\-–—]+$/, '').trim();
+}
+
 // The rule is a subject of at most `max` characters, so a long business name is
 // shortened first and the rest of the subject is kept.
 export function fitSubject(subject: string, lead: Lead, max: number): string {
-  const clean = subject.replace(/\s+/g, ' ').trim();
+  const clean = cleanSubject(subject, lead);
   if (clean.length <= max) return clean;
   const full = String(lead.business ?? '').trim();
   const short = shortBusiness(full);
