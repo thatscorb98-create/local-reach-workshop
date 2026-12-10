@@ -1,0 +1,21 @@
+{
+  "version": "3.0.0",
+  "warmup": {
+    "enabled": true,
+    "startDate": null,
+    "startSends": 5,
+    "stepSends": 5,
+    "stepDays": 3,
+    "maxSends": 50,
+    "weekdayFloor": 10,
+    "bounceDrop": 10,
+    "holdDays": 3,
+    "holdAfterComplaint": true
+  },
+  "daily": {
+    "emailCap": 50,
+    "callBatch": 20,
+    "leadBatch": 50
+  },
+  "history": []
+}
