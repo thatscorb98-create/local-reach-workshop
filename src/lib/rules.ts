@@ -31,6 +31,8 @@ export interface LeadQualityConfig {
   titleMaxWords: number;
   minPhoneDigits: number;
   rejectTitlePatterns: string[];
+  newsTitlePatterns: string[];
+  genericTitleWords: string[];
   rejectNamePatterns: string[];
   commaAreaPattern: string;
   chainNames: string[];
@@ -52,6 +54,12 @@ export interface EnrichmentConfig {
   oldCopyrightYears: number;
   ignoreEmails: string[];
   ignoreEmailsLocal: string[];
+}
+
+export interface EmailTrustConfig {
+  minTokenLength: number;
+  personalDomains: string[];
+  blockedDomains: string[];
 }
 
 export interface EconomicsConfig {
@@ -79,10 +87,20 @@ export interface RulesConfig {
   leadQuality: LeadQualityConfig;
   callSheet: CallSheetConfig;
   enrichment: EnrichmentConfig;
+  emailTrust: EmailTrustConfig;
   economics: EconomicsConfig;
   learning: LearningConfig;
   markets: { perDay: number; englishFirst: string[]; denylist: Record<string, string> };
-  sender: { followUpAfterDays: number; maxEmailsPerBusiness: number; replyStopHours: number; bounceStopsSending: boolean };
+  sender: {
+    signatureName: string;
+    signatureBusiness: string;
+    signatureEmail: string;
+    signatureAddress: string;
+    followUpAfterDays: number;
+    maxEmailsPerBusiness: number;
+    replyStopHours: number;
+    bounceStopsSending: boolean;
+  };
 }
 
 export interface LimitsConfig {
@@ -291,6 +309,16 @@ export function configIssues(): ConfigIssue[] {
   }
   if (rulesConfig.enrichment.timeoutMs <= 0 || rulesConfig.enrichment.maxPages < 1) {
     add('rules.enrichment.timeoutMs', rulesConfig.enrichment.timeoutMs, 'rules.enrichment.maxPages', rulesConfig.enrichment.maxPages, 'The enricher needs a timeout and at least one page.');
+  }
+  if (!rulesConfig.emailTrust.personalDomains.length || !rulesConfig.emailTrust.blockedDomains.length) {
+    add('rules.emailTrust.personalDomains', rulesConfig.emailTrust.personalDomains.length, 'rules.emailTrust.blockedDomains', rulesConfig.emailTrust.blockedDomains.length, 'Email trust needs personal and blocked domain lists.');
+  }
+  const personalAndBlocked = rulesConfig.emailTrust.personalDomains.filter((d) => rulesConfig.emailTrust.blockedDomains.includes(d));
+  if (personalAndBlocked.length) {
+    add('rules.emailTrust.personalDomains', personalAndBlocked, 'rules.emailTrust.blockedDomains', personalAndBlocked, 'One domain cannot be both personal and blocked.');
+  }
+  if (!rulesConfig.sender.signatureAddress.trim()) {
+    add('rules.sender.signatureAddress', rulesConfig.sender.signatureAddress, 'email.sender.address', emailJson.sender.address ?? '', 'The signature needs a postal address.');
   }
   for (const [offerId, p] of Object.entries(rulesConfig.economics.pReply)) {
     if (!between(p, 0, 1)) add(`rules.economics.pReply.${offerId}`, p, 'probability range', '0..1', 'Probabilities must be between 0 and 1.');
