@@ -19,6 +19,9 @@ export interface JunkNameRule {
   id: string;
   reason: string;
   pattern: string;
+  // When true, the name only matches if the words after in/near/at are a real
+  // Ohio place. "Practice in Cleveland" matches; "Shears at Urban Kutz" does not.
+  requirePlace?: boolean;
 }
 
 export interface JunkConfig {
@@ -97,6 +100,18 @@ function isPlace(token: string, places: Set<string>): boolean {
   return places.has(token) || token === 'oh' || token === 'ohio';
 }
 
+// The words after the last in/near/at. True only when every one is an Ohio
+// place name, so a real name like "SeeNells_Shears at Urban Kutz" is kept.
+function tailIsPlace(name: string, lead: Lead, cfg: JunkConfig): boolean {
+  const found = name.match(/\s(?:in|near|at)\s+(.+?)(?:,\s*(?:OH|Ohio))?\s*$/i);
+  if (!found) return false;
+  const places = placeWords(cfg);
+  for (const cityToken of tokensOf(String(lead.neighborhood ?? '').split(',')[0] ?? '')) places.add(cityToken);
+  const stop = new Set(cfg.stopWords.map(normalize));
+  const tail = tokensOf(found[1]).filter((t) => !stop.has(t));
+  return tail.length > 0 && tail.every((t) => isPlace(t, places));
+}
+
 function nameIsCategoryPage(name: string, lead: Lead, cfg: JunkConfig): string | null {
   const places = placeWords(cfg);
   for (const cityToken of tokensOf(String(lead.neighborhood ?? '').split(',')[0] ?? '')) places.add(cityToken);
@@ -133,11 +148,15 @@ export function junkReason(lead: Lead, cfg: JunkConfig = junkConfig()): string |
   if (!name) return 'no business name';
 
   for (const rule of cfg.nameRules) {
+    let matched = false;
     try {
-      if (new RegExp(rule.pattern, 'i').test(name)) return rule.reason;
+      matched = new RegExp(rule.pattern, 'i').test(name);
     } catch {
       // A bad pattern in config must not stop the gate.
     }
+    if (!matched) continue;
+    if (rule.requirePlace && !tailIsPlace(name, lead, cfg)) continue;
+    return rule.reason;
   }
 
   const categoryReason = nameIsCategoryPage(name, lead, cfg);
