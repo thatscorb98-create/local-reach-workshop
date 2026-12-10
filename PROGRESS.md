@@ -3,68 +3,55 @@
 Newest stage on top. One line per older stage. The full text of stages 1 to 6 is
 in `PROGRESS-ARCHIVE.md`.
 
+## Stage 10 — the first live email batch
+
+- **Length fixed in the templates, not in the data.** Four template sentences in
+  `config/email.json` were shortened. All 6 drafts now pass the strict check at
+  **135 to 141 words**, and nothing is held for length. Every required part is
+  still there: the business name in the first two lines, the one real
+  observation, one price ($149 one time), the monthly line with the three month
+  minimum, the demo link, the exact opt-out line, and the signature.
+- **The signature has no phone number.** `config/rules.json` holds the name, the
+  business, the email address and the postal address, and no phone. No number was
+  invented. Give me one and I will add it.
+- **Sent: 4 emails through AgentMail.** The warm-up allowed 5 today.
+
+| # | Recipient | Subject | Message id |
+| --- | --- | --- | --- |
+| 1 | jonah@heartofgoldcle.com | A cleaner look for Heart of Gold | `<010001a25e7d6137-3885857a-d232-44e5-b8d3-7df575b0b545-000000@email.amazonses.com>` |
+| 2 | jmango1919@gmail.com | A cleaner look for Johnny Mango's | `<010001a25e7dd887-7cfa2087-2a09-449a-a6d1-fd8e351bd651-000000@email.amazonses.com>` |
+| 3 | crependrip@gmail.com | A cleaner look for Crepe N' Drip | `<010001a25e7e4fd5-0c15cdb7-2f97-46d5-9d8a-951458ee08ce-000000@email.amazonses.com>` |
+| 4 | info@highpointclimbing.com | A cleaner look for High Point Climbing and Fitness | `<010001a25e7ec6b9-09bb582b-75a0-4a9a-8d9b-2a1c58409f74-000000@email.amazonses.com>` |
+
+- **One send was refused by the provider, not by our rules.** `maaloufg78@gmail.com`
+  (Nate's Deli) failed with: "Recipient limit exceeded: this organization's sending
+  ramp restarted at 2026-12-10T05:30:08Z ... so it may email at most 5 distinct
+  recipients in its first hour (10 in its first 24 hours). The limit rises to 10
+  at 2026-12-10T06:30:08Z." The test message to the owner counted as one of
+  those five recipients. Nothing was sent to that address.
+- **Waiting for tomorrow:** Nate's Deli (provider limit) and Phoenix Coffee (the
+  sixth row, past today's warm-up of 5). No business was emailed twice.
+- **Inbox check** (`npm run sync:inbox`): 5 messages read, **0 replies, 0 bounces,
+  0 opt-outs**, 0 from an address that is not on a lead. The test message was
+  addressed to the owner's Gmail, so it does not arrive in the AgentMail inbox,
+  and it did not bounce.
+- **Today's numbers** (`npm run summary`, `npm run report`): leads 79, verified
+  emails 16, contact forms 16, phones 69, social pages 22, **sent by email 4**,
+  form 0, social 0, calls made 0, replies 0, **dollars quoted $596**, dollars
+  closed $0. The call sheet holds 20. No form or social message was sent.
+- **What is most likely to stop a reply:** the emails are nearly identical. All
+  four are design offers at $149 with the same opening, the same observation
+  shape ("site lists a phone number but has no contact form") and the same ask.
+  A shop that reads two of them, or knows another shop that got one, sees a
+  template. The first fix is more variety in the offer and the opening per
+  category, not more volume.
+
 ## Stage 9 — real volume from sources that respect the city
 
-- **The sender works end to end.** The owner supplied the AgentMail key and inbox
-  in `.env` (gitignored, never committed). `npm run test:mail -- --to
-  thatscorb98@gmail.com` sent one message and the provider returned a message id.
-- **Nominatim business search** (`scripts/lib/nominatim.ts`): one GET per category
-  term inside the town box, with `bounded=1`, `extratags=1` and a proper
-  User-Agent, one request a second at most. 26 terms live in
-  `config/sources.json`. Every answer is cached in `data/nominatim-cache/`.
-  It reads `category` (not `class`), so streets and buildings are dropped and
-  only shops, amenities, crafts and offices become leads.
-- **One directory source** (`scripts/lib/directory.ts`): bbb.org, then
-  chamberofcommerce.com, then yellowpages.com, page by page, plain HTML, JSON-LD
-  first then microdata cards. A provider that blocks the machine is dropped for
-  the run and named in one line. **All three answer 403 to this machine**, so the
-  line printed and the map sources carried the day.
-- **Bing must prove the city.** A result is kept only when its title or snippet
-  names the market town or a Cleveland-area town (13 aliases in
-  `config/sources.json`). A URL alone no longer counts, and the rule was not
-  loosened.
-- **One city at a time:** for each town, Overpass, then Photon, then Nominatim,
-  then the directory, until 20 new leads are kept or the sources are exhausted,
-  then the next town. The run prints kept per source and rejected per reason.
-
-### The real run on 2026-12-10
-
-`npm run find:leads -- --limit 20`
-
-- **25 new US leads, target 20 met.** Kept per source: **Overpass 12 · Nominatim
-  13** (Photon 0 new — all its records were already in the file) · directory 0.
-- Bing answered 20 searches / 204 results: **204 rejected, "not in this city
-  (title or snippet)"**.
-- Directory: `bbb 403, chamber 403, yellowpages 403` — dropped for the run.
-- Nominatim: Cleveland 13 new from 7 new requests and 3 cached answers.
-- File now holds **79 leads**: OpenStreetMap 61, Nominatim 13, Photon 5. All 79
-  keep a source URL, 0 are outside the US, 69 have a phone, 16 a verified email,
-  16 a contact form, and 25 have a phone and no website at all.
-
-`npm run enrich -- --limit 40 --force`
-
-- 15 verified emails, 15 contact forms, 20 social pages, 34 phones, 25 leads with
-  no email found.
-
-`npm run send:batch -- --dry-run`
-
-- Plan: **20 call, 13 form, 6 email, 4 social**. 5 emails queued from 6 email
-  rows, warm-up allows 5, 3 held by the strict check (too long: 150 and 154
-  words). Sender: agentmail from Corbin Sullivan
-  <localreachworkshop@agentmail.to>.
-- Nothing was sent to a lead. The owner still has to approve the first live
-  batch.
-
-### Weak points after stage 9
-
-- Overpass still bans this machine by IP. It answered 12 leads today, then one
-  box failed and the rest were skipped.
-- Nominatim gives a phone far more often than a website, so most new leads are
-  call leads, not email leads. That fits the 20-call sheet.
-- The three directory pages block this machine. A run on a normal network may get
-  past them; nothing was loosened to work around it.
-- Two of the six email drafts were held only for length. They stay held until
-  the copy is shortened in `config/email.json`.
+Nominatim business search (26 terms, cached, one a second) and one HTML directory
+source with the same city check; Bing must prove the city in title or snippet;
+the finder works one city at a time. Real run: 25 new leads (Overpass 12,
+Nominatim 13), target 20 met. The test email went out through AgentMail.
 
 ## Stage 8 — a finder that works with no paid key
 

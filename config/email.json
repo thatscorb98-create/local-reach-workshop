@@ -34,7 +34,7 @@
       {
         "id": "website-a",
         "subject": "A simple website for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one simple thing for local businesses: a one-page site with your hours, your services and a call button, built to read on a phone. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a preview with your name on it before you decide.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one simple thing for local businesses: a one-page site with your hours, services and a call button, built for a phone. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a preview with your name on it before you decide.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "website", "offer", "price"]
       },
       {
@@ -48,7 +48,7 @@
       {
         "id": "reviews-a",
         "subject": "Your Google reviews at {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I write owner replies to Google reviews for local businesses. Each reply sounds like you, thanks the customer and handles a hard review without arguing. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send three sample replies for {{business}} first, so you can see the voice.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I write owner replies to Google reviews for local businesses. Each reply sounds like you and handles a hard review without arguing. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send three sample replies for {{business}} first, so you can see the voice.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
       },
       {
@@ -76,13 +76,13 @@
       {
         "id": "design-a",
         "subject": "A cleaner look for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I do one piece of design work for small businesses: a simple logo, a colour set and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet for {{business}} first, with colours and type you can use on a sign or a menu.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I do one piece of design work for small businesses: a simple logo, a colour set and a sign layout that match. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send a one-page design sheet for {{business}} first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "branding", "offer", "price"]
       },
       {
         "id": "design-b",
         "subject": "Colours and a logo for {{business}}",
-        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one design set for local businesses: a logo, a colour set and a sign layout. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}Before you decide, I can send one page with the colours and type for {{business}} so you can see the direction.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\n{{noEmail}}I make one design set for local businesses: a logo, a colour set and a sign layout. It is {{price}}, {{priceNote}}. {{monthly}}{{demo}}I can send one page with the colours and type for {{business}} first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
         "facts": ["business", "neighborhood", "branding", "offer", "price"]
       }
     ]
