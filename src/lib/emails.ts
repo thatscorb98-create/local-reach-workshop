@@ -3,7 +3,7 @@ import { offerDef } from './scoring';
 import { floorFor, priceFor, priceLabelFor } from './rules';
 import { demoSentence, monthlySentence, noEmailHook } from './channels';
 import { observationDetail, observationFor, observationMenu } from './observation';
-import { allowedOffers, pickVariety, varietyConfig, type VarietyUse } from './variety';
+import { allowedOffers, offersForObservation, pickVariety, tradeGroupFor, varietyConfig, type VarietyUse } from './variety';
 
 export { observationFor };
 export type { Observation } from './observation';
@@ -125,7 +125,9 @@ export function buildDraft(
   if (recent === undefined) return templateDraft(lead, offer, cfg, variantIndex, manyUnanswered, obs);
   const pick = pickVariety(lead, recent, manyUnanswered);
   const vcfg = varietyConfig();
-  if (!pick || !vcfg) return templateDraft(lead, offer, cfg, variantIndex, manyUnanswered, obs);
+  if (!vcfg) return templateDraft(lead, offer, cfg, variantIndex, manyUnanswered, obs);
+  // No trade group, or no offer that answers the observation: no draft.
+  if (!pick) return null;
 
   const chosen = pick.offerId === offer.id ? offer : chosenOffer(pick.offerId);
   // The body must say the observation the rotation picked, not the strongest one.
@@ -185,6 +187,15 @@ function templateDraft(
 ): EmailDraft | null {
   const obs = obsIn ?? observationDetail(lead, manyUnanswered);
   if (!obs) return null;
+  const group = tradeGroupFor(lead);
+  if (!group) return null;
+  // The offer must answer the observation here too, so the fallback writer
+  // follows the same rule as the rotation.
+  const groupOffers = varietyConfig()?.groups?.[group]?.offers ?? [];
+  const answering = groupOffers.filter((id) => offersForObservation(obs.id).includes(id)) as OfferId[];
+  if (!answering.length) return null;
+  const chosen = answering.includes(offer.id) ? offer : chosenOffer(answering[0]);
+  offer = chosen;
   const observation = obs.text;
   const templates: EmailTemplate[] = cfg.templates[offer.id] ?? cfg.templates.website;
   const variant = ((variantIndex % templates.length) + templates.length) % templates.length;
