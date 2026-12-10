@@ -1,5 +1,5 @@
 // Read-only Supabase client for the browser. The site uses it when
-// SUPABASE_URL and SUPABASE_ANON_KEY (or the VITE_ names) are set at build time.
+// VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set at build time.
 // The anon key may only SELECT (see supabase/schema.sql). Writes are done by
 // the scheduler scripts with the service role key, which never reaches the page.
 import type { Lead, LeadStatus, WebsiteStatus } from './types';
@@ -16,7 +16,11 @@ interface LeadRow {
   business: string;
   category: string | null;
   neighborhood: string | null;
+  country: string | null;
+  country_code: string | null;
+  currency: string | null;
   address: string | null;
+  opened_at: string | null;
   distance_miles: number | string | null;
   phone: string | null;
   email: string | null;
@@ -35,6 +39,9 @@ interface LeadRow {
   logo: boolean | null;
   branding_photos: number | null;
   sources: { url: string; title?: string; seenAt: string }[] | string | null;
+  pages: { url: string; status: number | null; ok: boolean; fetchedAt: string; kind: string }[] | string | null;
+  enrichment: Lead['enrichment'] | string | null;
+  no_email_found: boolean | null;
   fetched_at: string | null;
   source: string | null;
   status: string | null;
@@ -67,12 +74,32 @@ export function leadFromRow(row: LeadRow): Lead {
   }
   const status = STATUSES.includes(row.status as LeadStatus) ? (row.status as LeadStatus) : 'new';
   const website = WEBSITE.includes(row.website_status as WebsiteStatus) ? (row.website_status as WebsiteStatus) : 'unknown';
+  let pages: NonNullable<Lead['pages']> = [];
+  try {
+    const parsed = typeof row.pages === 'string' ? JSON.parse(row.pages) : row.pages;
+    if (Array.isArray(parsed)) pages = parsed.filter((p) => p && typeof p.url === 'string') as NonNullable<Lead['pages']>;
+  } catch {
+    pages = [];
+  }
+  let enrichment: Lead['enrichment'];
+  try {
+    const parsed = typeof row.enrichment === 'string' ? JSON.parse(row.enrichment) : row.enrichment;
+    if (parsed && typeof parsed === 'object') enrichment = parsed as Lead['enrichment'];
+  } catch {
+    enrichment = undefined;
+  }
   return {
     id: row.id,
     business: row.business,
     category: row.category ?? 'local business',
-    neighborhood: row.neighborhood ?? 'Cleveland',
+    neighborhood: row.neighborhood ?? '',
+    ...(row.country ? { country: row.country } : {}),
+    ...(row.country_code ? { countryCode: row.country_code } : {}),
+    ...(row.currency ? { currency: row.currency as Lead['currency'] } : {}),
     ...(row.address ? { address: row.address } : {}),
+    ...(row.opened_at ? { openedAt: row.opened_at } : {}),
+    ...(pages.length ? { pages } : {}),
+    ...(enrichment ? { enrichment } : {}),
     ...(num(row.distance_miles) !== undefined ? { distanceMiles: num(row.distance_miles) } : {}),
     ...(row.phone ? { phone: row.phone } : {}),
     ...(row.email ? { email: row.email } : {}),
