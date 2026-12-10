@@ -7,7 +7,8 @@
 //   npm run enrich
 //   npm run enrich -- --dry-run
 //   npm run enrich -- --limit 20
-//   npm run enrich -- --best 60    the best 60 leads that still need a look
+//   npm run enrich -- --targets 150   the next unenriched Ohio leads, Cleveland
+//                                     first, then the rest of Ohio, by score
 //
 // A domain is fetched at most once a day; data/enrich-cache.json makes a re-run
 // free. Nothing is invented: if a field is missing it stays empty and the lead
@@ -21,6 +22,7 @@ import { contactLinks, fetchText, extractFacts, originOf, robotsAllows, type Ext
 import { hostOf } from './lib/leadQuality';
 import { scoreLead } from '../src/lib/scoring';
 import { isOhio } from '../src/lib/callsheet';
+import { isGreaterCleveland } from '../src/lib/place';
 import { verifyEmail } from '../src/lib/channels';
 import type { EmailInfo, Lead, PageFetch } from '../src/lib/types';
 
@@ -34,6 +36,8 @@ const limitIdx = args.indexOf('--limit');
 const limit = limitIdx >= 0 ? Number(args[limitIdx + 1]) : 0;
 const bestIdx = args.indexOf('--best');
 const best = bestIdx >= 0 ? Number(args[bestIdx + 1]) || 60 : 0;
+const targetsIdx = args.indexOf('--targets');
+const targetCount = targetsIdx >= 0 ? Number(args[targetsIdx + 1]) || 0 : 0;
 const cacheFile = path.join(root, 'data', 'enrich-cache.json');
 const cfg = rulesConfig.enrichment;
 
@@ -160,7 +164,6 @@ function applyFacts(lead: Lead, pages: PageFetch[], extracted: Extracted[], sour
 
 const { leads, storage } = await loadLeads();
 const cache = await loadCache();
-
 // The best leads that still need a look: no email yet, not enriched yet, and a
 // phone or a site to work from. Ohio first, then the score from the rules.
 // A phone number tells the state. A lead filed as Ohio with a 303 or 720 number
@@ -193,11 +196,25 @@ const ranked = best
       .slice(0, best)
       .map((row) => row.lead)
   : [];
-const targets = (best
-  ? ranked.filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
-  : leads.filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
-).slice(0, limit > 0 ? limit : undefined);
+const cityOf = (lead: Lead): string => String(lead.neighborhood ?? '').split(',')[0].trim();
+// The next leads to read: a site, no email, not enriched yet, and in Ohio.
+// Greater Cleveland first inside Ohio, then the rest of Ohio by score.
+const targets = (targetCount
+  ? leads
+      .filter((l) => needsLook(l) && isOhio(l))
+      .map((lead) => ({ lead, near: isGreaterCleveland(cityOf(lead)) ? 0 : 1, score: scoreLead(lead).score }))
+      .sort((a, b) => a.near - b.near || b.score - a.score)
+      .slice(0, targetCount)
+      .map((row) => row.lead)
+  : best
+    ? ranked.filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
+    : leads.filter((l) => l.website.url && !/facebook\.com|instagram\.com/i.test(l.website.url))
+).slice(0, targetCount ? undefined : limit > 0 ? limit : undefined);
 
+if (targetCount) {
+  const near = targets.filter((l) => isGreaterCleveland(cityOf(l))).length;
+  console.log(`Targets: the next ${targets.length} unenriched Ohio leads · ${near} in Cleveland and its suburbs · the rest of Ohio after them.`);
+}
 if (best) {
   const noSite = ranked.length - targets.length;
   console.log(`Best ${best} leads to enrich: ${ranked.length} selected, ${targets.length} with a website${noSite ? `, ${noSite} phone only (no page to read)` : ''}.`);
