@@ -159,19 +159,6 @@ p {
   background: var(--ink);
   color: #fff;
 }
-.sample-flag {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--warn);
-  background: var(--warn-soft);
-  border: 1px solid #ebd9b6;
-  border-radius: 999px;
-  padding: 3px 8px;
-  white-space: nowrap;
-}
-
 /* ---------- page frame ---------- */
 .page {
   width: 100%;
@@ -1019,9 +1006,6 @@ p {
   .brand-sub {
     display: none;
   }
-  .sample-flag {
-    margin-left: auto;
-  }
   .tabs {
     order: 3;
     width: 100%;
@@ -1047,4 +1031,84 @@ p {
   .drawer-body {
     padding: 12px;
   }
+}
+
+/* ---------- stage 3: profile, queue, swaps ---------- */
+.link-title {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 650;
+  font-size: 15px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.link-title:hover { text-decoration-color: var(--ink); }
+
+.swap-line {
+  border-left: 2px solid var(--accent-line);
+  padding-left: 8px;
+  overflow-wrap: anywhere;
+}
+
+.queue-row { align-items: stretch; }
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.fact-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 6px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fact-row:last-child { border-bottom: 0; }
+
+.source-link {
+  color: var(--accent-ink);
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.pages-line { display: flex; flex-wrap: wrap; gap: 6px; }
+.page-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.offer-rank {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.offer-rank:last-child { border-bottom: 0; }
+.rank-num {
+  display: inline-block;
+  min-width: 20px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.script-line { font-size: 12.6px; margin: 3px 0 0; line-height: 1.5; }
+.script-list { margin: 4px 0 0 18px; padding: 0; font-size: 12.6px; line-height: 1.55; }
+.objection { margin-top: 6px; }
+.call-log-row {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .profile-grid { grid-template-columns: 1fr; }
+  .fact-row { grid-template-columns: 1fr; gap: 1px; }
 }
