@@ -1,0 +1,192 @@
+{
+  "version": "1.0.0",
+  "note": "Every command in the phone command box. Add a command here, with a name, the words that trigger it, the fields it reads and the action it runs, and the box can run it with no code change. The action must already exist in the page: log_call, log_deal, answer_numbers, list_leads, mark_lead.",
+  "defaults": { "count": 5 },
+  "stopWords": [
+    "wants",
+    "wanted",
+    "asked",
+    "said",
+    "no answer",
+    "no reply",
+    "voicemail",
+    "left a message",
+    "not interested",
+    "call back",
+    "call me back",
+    "sold",
+    "bought",
+    "because",
+    "and",
+    "but",
+    "please"
+  ],
+  "commands": [
+    {
+      "name": "log_call",
+      "title": "log a call",
+      "action": "log_call",
+      "match": ["log a call", "log call", "called", "call", "rang", "phoned"],
+      "fields": {
+        "business": {
+          "type": "business",
+          "after": ["log a call", "log call", "called", "call", "rang", "phoned"]
+        },
+        "outcome": {
+          "type": "choice",
+          "map": {
+            "wants a quote": "quote",
+            "wanted a quote": "quote",
+            "asked for a quote": "quote",
+            "wants the website": "quote",
+            "quote": "quote",
+            "sold": "sold",
+            "bought": "sold",
+            "said yes": "sold",
+            "call back": "call_back",
+            "call me back": "call_back",
+            "call tomorrow": "call_back",
+            "not interested": "not_interested",
+            "no interest": "not_interested",
+            "said no": "not_interested",
+            "no answer": "no_answer",
+            "no reply": "no_answer",
+            "no one answered": "no_answer",
+            "voicemail": "no_answer",
+            "left a message": "no_answer"
+          },
+          "default": "no_answer"
+        }
+      },
+      "required": ["business"]
+    },
+    {
+      "name": "log_deal",
+      "title": "log a deal",
+      "action": "log_deal",
+      "match": ["log a deal", "deal", "deals", "quote them", "invoice"],
+      "fields": {
+        "business": {
+          "type": "business",
+          "after": ["log a deal", "deal", "quote them", "invoice"]
+        },
+        "amount": { "type": "number" },
+        "stage": {
+          "type": "choice",
+          "map": {
+            "quoted": "quoted",
+            "quote": "quoted",
+            "wants a quote": "quoted",
+            "won": "won",
+            "paid": "won",
+            "sold": "won",
+            "lost": "lost",
+            "passed": "lost"
+          },
+          "default": "quoted"
+        }
+      },
+      "required": ["amount"]
+    },
+    {
+      "name": "answer_numbers",
+      "title": "give numbers",
+      "action": "answer_numbers",
+      "match": [
+        "how much did i make this week",
+        "how much did i make",
+        "how much have i made",
+        "how much money",
+        "how many leads today",
+        "how many new leads",
+        "how many leads",
+        "how many emails sent today",
+        "how many emails today",
+        "how many emails this week",
+        "how many emails",
+        "show me the money",
+        "numbers"
+      ],
+      "fields": {
+        "metric": {
+          "type": "choice",
+          "map": {
+            "how much did i make this week": "won_week",
+            "how much did i make": "won_all",
+            "how much have i made": "won_all",
+            "how much money": "money",
+            "how many leads today": "leads_today",
+            "how many new leads": "leads_today",
+            "how many leads": "leads_all",
+            "how many emails sent today": "emails_today",
+            "how many emails today": "emails_today",
+            "how many emails this week": "emails_week",
+            "how many emails": "emails_today",
+            "show me the money": "money",
+            "numbers": "money"
+          },
+          "default": "money"
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "list_leads",
+      "title": "list leads",
+      "action": "list_leads",
+      "match": ["who should i call", "leads with", "show me leads", "top", "leads"],
+      "fields": {
+        "mode": {
+          "type": "choice",
+          "map": {
+            "who should i call": "ready",
+            "leads with": "filter",
+            "show me leads": "score",
+            "top": "score",
+            "leads": "score"
+          },
+          "default": "score"
+        },
+        "count": { "type": "count" },
+        "city": { "type": "city" },
+        "noWebsite": {
+          "type": "flag",
+          "map": {
+            "no website": true,
+            "without a website": true,
+            "needs a website": true,
+            "has no website": true
+          }
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "mark_lead",
+      "title": "mark a lead",
+      "action": "mark_lead",
+      "match": ["mark", "skip", "do not contact", "don't contact", "stop contacting"],
+      "fields": {
+        "business": {
+          "type": "business",
+          "after": ["mark", "skip", "do not contact", "don't contact", "stop contacting"]
+        },
+        "status": {
+          "type": "choice",
+          "map": {
+            "done": "done",
+            "finished": "done",
+            "skip": "skipped",
+            "skipped": "skipped",
+            "do not contact": "opted_out",
+            "don't contact": "opted_out",
+            "stop contacting": "opted_out",
+            "not interested": "not_interested"
+          },
+          "default": "done"
+        }
+      },
+      "required": ["business"]
+    }
+  ]
+}
