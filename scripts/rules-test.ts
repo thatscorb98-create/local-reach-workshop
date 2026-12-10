@@ -8,7 +8,9 @@ import { assessCandidate, cleanName, duplicateReason, isNewsTitle, newsBusinessN
 import { emailEligibility, emailQueue, sendsFor, followUpAfterDays } from '../src/lib/batches';
 import { buildDraft, checkEmail } from '../src/lib/emails';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
-import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote } from '../src/lib/channels';
+import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote, dailyPlan, planLabel, noEmailHook, demoSentence, monthlySentence, channelCounts } from '../src/lib/channels';
+import { classifyReply, draftReply, recordReply } from '../src/lib/replies';
+import { buildWeeklyReport } from '../src/lib/report';
 import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
 import { leadEconomics } from '../src/lib/economics';
 import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
@@ -259,6 +261,138 @@ assert.equal(rulesConfig.sender.signatureEmail, 'thatscorb98@gmail.com');
 assert.equal(emailQueue([lead({ emailStatus: 'unverified' })], [], '2026-12-10', now).length, 0);
 assert.equal(emailQueue([lead()], [], '2026-12-10', now).length, 1);
 pass('settings: warm-up starts 2026-12-10, signature address set, sender takes only verified email');
+
+// 15. Channels re-ranked call 100, form 90, email 80, social 60. The day's
+// queue fills from the best channel each lead has, then prints the counts.
+assert.equal(rulesConfig.channels.order.call, 100);
+assert.equal(rulesConfig.channels.order.form, 90);
+assert.equal(rulesConfig.channels.order.email, 80);
+assert.equal(rulesConfig.channels.order.social, 60);
+const allFour = lead({
+  contactForm: { url: 'https://borobakery.com/contact', fields: ['name', 'email'] },
+  socialPage: { platform: 'Facebook', url: 'https://facebook.com/borobakery' },
+});
+assert.equal(rankChannels(allFour).map((c) => c.channel).join(','), 'call,form,email,social');
+const formAndEmail = lead({ phone: undefined, contactForm: { url: 'https://borobakery.com/contact', fields: [] } });
+assert.equal(bestChannel(formAndEmail)?.channel, 'form');
+const formOnly = lead({ phone: undefined, email: undefined, emailStatus: undefined, contactForm: { url: 'https://borobakery.com/contact', fields: [] } });
+const emailOnlyLead = lead({ phone: undefined, contactForm: undefined, socialPage: undefined });
+const callOnly = lead({ email: undefined, emailStatus: undefined, contactForm: undefined, socialPage: undefined });
+const planned = dailyPlan([allFour, formOnly, emailOnlyLead, callOnly, lead({ id: 'dead', phone: undefined, email: undefined, emailStatus: undefined, contactForm: undefined })], 4);
+assert.equal(planned.rows.length, 4);
+assert.equal(planned.counts.none, 0);
+assert.ok(planned.counts.call >= 1 && planned.counts.form >= 1 && planned.counts.email >= 1);
+assert.equal(planLabel({ call: 3, form: 4, email: 2, social: 0, none: 0 }), '4 form, 3 call, 2 email');
+const deadLead = lead({ id: 'dead2', phone: undefined, email: undefined, emailStatus: undefined, contactForm: undefined, socialPage: undefined });
+assert.equal(channelCounts([deadLead]).none, 1);
+pass('channels: call 100, form 90, email 80, social 60; the plan fills every channel and prints counts');
+
+// 16. The no-email hook prints only when it is true, and never for a lead that
+// has an address or a form on the page.
+const liveSite = { status: 'ok' as const, url: 'https://borobakery.com' };
+const noEmailLead = lead({ email: undefined, emailStatus: undefined, emailReason: undefined, emailSource: undefined, contactForm: undefined, website: liveSite });
+assert.ok(noEmailHook(noEmailLead).includes('could not find an email address'));
+assert.equal(noEmailHook(lead({ website: liveSite })), '');
+assert.equal(noEmailHook(lead({ email: undefined, emailStatus: undefined, contactForm: { url: 'https://borobakery.com/contact', fields: [] }, website: liveSite })), '');
+assert.equal(noEmailHook(lead({ email: undefined, emailStatus: undefined, website: { status: 'none' } })), '');
+const noEmailDraft = buildDraft(noEmailLead, scoreLead(noEmailLead).bestOffer, emailConfig)!;
+assert.ok(noEmailDraft.body.includes(noEmailHook(noEmailLead)));
+assert.equal(checkEmail(noEmailDraft, noEmailLead, scoreLead(noEmailLead).bestOffer, emailConfig).ok, true, checkEmail(noEmailDraft, noEmailLead, scoreLead(noEmailLead).bestOffer, emailConfig).failures.join('; '));
+const hasEmailDraft = buildDraft(lead({ website: liveSite }), scoreLead(lead({ website: liveSite })).bestOffer, emailConfig)!;
+assert.ok(!hasEmailDraft.body.includes('could not find an email address'));
+const falseClaim = { ...hasEmailDraft, body: hasEmailDraft.body.replace(hasEmailDraft.observation, `I could not find an email address on your site. ${hasEmailDraft.observation}`) };
+assert.equal(checkEmail(falseClaim, lead({ website: liveSite }), scoreLead(lead({ website: liveSite })).bestOffer, emailConfig).ok, false);
+pass('no-email hook: true leads get the line, a lead with an address or form never does');
+
+// 17. Money model: one thing at one price, the monthly option next, and every
+// monthly service names the three month minimum. $349 stays the door price.
+assert.equal(priceFor('website', 'USD'), 349);
+assert.equal(floorFor('website', 'USD'), Math.round(349 * 0.7));
+const webLead = lead();
+const webOffer = scoreLead(webLead).bestOffer;
+assert.equal(webOffer.id, 'website');
+assert.ok(monthlySentence(webOffer, webLead).includes('three month minimum'));
+assert.ok(monthlySentence(webOffer, webLead).includes(priceLabelFor('social', 'USD')));
+const moneyDraft = buildDraft(webLead, webOffer, emailConfig)!;
+assert.ok(moneyDraft.body.includes('$349'));
+assert.ok(moneyDraft.body.includes(monthlySentence(webOffer, webLead)));
+assert.equal((moneyDraft.body.match(/\?/g) ?? []).length, 1);
+assert.equal(checkEmail(moneyDraft, webLead, webOffer, emailConfig).ok, true, checkEmail(moneyDraft, webLead, webOffer, emailConfig).failures.join('; '));
+const noMinimum = { ...moneyDraft, body: moneyDraft.body.replace('three month minimum', 'no minimum') };
+assert.equal(checkEmail(noMinimum, webLead, webOffer, emailConfig).ok, false);
+const socialLead = lead({ id: 'soc', website: liveSite, social: { platforms: [], lastPostDays: null, known: true }, google: {} });
+const socialOffer = scoreLead(socialLead).bestOffer;
+assert.equal(socialOffer.id, 'social');
+assert.ok(monthlySentence(socialOffer, socialLead).includes('three month minimum'));
+const socialDraft = buildDraft(socialLead, socialOffer, emailConfig)!;
+assert.ok(socialDraft.body.includes(monthlySentence(socialOffer, socialLead)));
+pass('money model: $349 door price, one clear price, monthly option next, three month minimum worded');
+
+// 18. Proof by default: the demo link is a placeholder until the owner sets a
+// real one, and it only appears for a fitting category. It is never their site.
+const demo = rulesConfig.demoSite;
+const demoBackup = { ...demo, categories: [...demo.categories] };
+assert.equal(demo.placeholder, true);
+assert.equal(demoSentence(lead()), '');
+demo.placeholder = false;
+demo.url = 'https://localreachworkshop.com/sample-bakery';
+demo.categories = ['Bakeries'];
+assert.ok(demoSentence(lead({ category: 'Bakeries' })).includes('Cleveland business'));
+assert.equal(demoSentence(lead({ category: 'Plumbers' })), '');
+demo.url = 'https://example.com/sample';
+assert.equal(demoSentence(lead({ category: 'Bakeries' })), '');
+demo.url = 'https://localreachworkshop.com/sample-bakery';
+const demoLead = lead({ category: 'Bakeries', website: liveSite });
+const demoDraft = buildDraft(demoLead, scoreLead(demoLead).bestOffer, emailConfig)!;
+assert.ok(demoDraft.body.includes('https://localreachworkshop.com/sample-bakery'));
+assert.ok(!/your (new )?site/i.test(demoDraft.body));
+assert.equal(checkEmail(demoDraft, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, true, checkEmail(demoDraft, demoLead, scoreLead(demoLead).bestOffer, emailConfig).failures.join('; '));
+const strayLink = { ...demoDraft, body: `${demoDraft.body}\n\nSee https://not-approved.example.org/x` };
+assert.equal(checkEmail(strayLink, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, false);
+demo.placeholder = true;
+const noDemoNow = { ...demoDraft, demoUrl: undefined };
+assert.equal(checkEmail(noDemoNow, demoLead, scoreLead(demoLead).bestOffer, emailConfig).ok, false);
+Object.assign(demo, demoBackup);
+pass('demo link: off while the placeholder is set, only for a fitting category, never called their site');
+
+// 19. Replies: price and call asks are flagged, the draft is short and plain,
+// and the weekly report counts the real records.
+assert.deepEqual(classifyReply('How much does it cost? Can you call me tomorrow?'), { asksPrice: true, asksCall: true });
+assert.deepEqual(classifyReply('Thanks, not now.'), { asksPrice: false, asksCall: false });
+const replyDraft = draftReply(lead(), 'What is the price? Please call me.');
+assert.ok(replyDraft.includes('$349'));
+assert.ok(replyDraft.includes('three month minimum'));
+assert.equal((replyDraft.match(/\?/g) ?? []).length, 1);
+assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(replyDraft));
+const recorded = recordReply(lead(), { from: 'owner@borobakery.com', subject: 'Re: site', text: 'How much? Can we talk?', at: '2026-12-10T12:00:00Z' });
+assert.equal(recorded.asksPrice && recorded.asksCall, true);
+const replyLead = lead({ id: 'rl', repliedAt: '2026-12-10T12:00:00Z', replies: [recorded] });
+const formLead = lead({ id: 'fl', email: undefined, phone: '(216) 555-0100', contactForm: { url: 'https://borobakery.com/contact', fields: [] } });
+const weekly = buildWeeklyReport({
+  leads: [replyLead, formLead],
+  sends: [{ at: '2026-12-10T09:00:00Z', leadId: 'rl', ok: true, kind: 'first', offerId: 'website' }],
+  manual: [
+    { at: '2026-12-10T10:00:00Z', leadId: 'fl', channel: 'form' },
+    { at: '2026-12-09T10:00:00Z', leadId: 'fl', channel: 'social' },
+  ],
+  customers: [{ closedAt: '2026-12-08T10:00:00Z', amount: 349, currency: 'USD' }],
+  now: new Date('2026-12-10T15:00:00Z'),
+  days: 7,
+});
+assert.equal(weekly.counts.leads, 2);
+assert.equal(weekly.counts.verifiedEmails, 1);
+assert.equal(weekly.counts.forms, 1);
+assert.equal(weekly.counts.phones, 2);
+assert.equal(weekly.counts.sent.email, 1);
+assert.equal(weekly.counts.sent.form, 1);
+assert.equal(weekly.counts.sent.social, 1);
+assert.equal(weekly.counts.replies, 1);
+assert.equal(weekly.counts.callsAsked, 1);
+assert.equal(weekly.counts.dollarsQuoted, 349);
+assert.equal(weekly.counts.dollarsClosed, 349);
+assert.ok(weekly.markdown.includes('| Verified emails | 1 |'));
+assert.ok(weekly.markdown.includes('| Replies asking for a call | 1 |'));
+pass('replies and report: flags, plain draft, and the weekly table from real records');
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);
