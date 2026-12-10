@@ -1,0 +1,304 @@
+/* The wide desk: leads, the call sheet, emails and scoring. It uses the same
+   tokens, glass panels, type scale and spacing as theme.css, and adds only the
+   desk frame: a rail of sections (pills on a phone, a sticky column from
+   900 px) next to the panel column. */
+
+.desk {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 18px 214px;
+}
+
+.desk-head {
+  padding: 22px 2px 16px;
+}
+
+.desk-lede {
+  color: var(--sp-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0 0;
+  max-width: 62ch;
+}
+
+.desk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.desk-side {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+  animation: sp-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.desk-side::-webkit-scrollbar {
+  display: none;
+}
+
+.desk-side a {
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--sp-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.desk-side a[aria-current='page'] {
+  color: var(--sp-ink);
+  border-color: var(--sp-line-top);
+  background: rgba(125, 140, 255, 0.18);
+}
+
+.desk-main {
+  min-width: 0;
+}
+
+.desk-panel {
+  padding: 18px 16px 10px;
+  background: var(--sp-glass);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid var(--sp-line);
+  border-top-color: var(--sp-line-top);
+  border-radius: 22px;
+  box-shadow: 0 24px 60px -34px rgba(0, 0, 0, 1);
+  animation: sp-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: 120ms;
+}
+
+.desk-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px 2px;
+  border-top: 1px solid var(--sp-line);
+  text-decoration: none;
+  color: inherit;
+}
+
+.desk-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.desk-row:active {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.desk-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.desk-line {
+  font-size: 12.5px;
+  color: var(--sp-muted);
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.desk-say {
+  color: var(--sp-ink);
+  opacity: 0.82;
+  font-size: 12.5px;
+}
+
+.desk-num {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--sp-accent);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.desk-date {
+  font-size: 12.5px;
+  color: var(--sp-muted);
+  white-space: nowrap;
+}
+
+.desk-phone {
+  color: var(--sp-accent);
+  text-decoration: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-line);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sp-muted);
+}
+
+.desk-tag.ok {
+  color: var(--sp-ok);
+  border-color: rgba(127, 224, 176, 0.35);
+}
+
+.desk-tag.bad {
+  color: var(--sp-bad);
+  border-color: rgba(255, 143, 143, 0.35);
+}
+
+.desk-tag.warm {
+  color: var(--sp-money);
+  border-color: rgba(255, 190, 122, 0.35);
+}
+
+.desk-empty {
+  color: var(--sp-muted);
+  font-size: 14px;
+  padding: 6px 2px 10px;
+}
+
+.desk-weight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 2px;
+  border-top: 1px solid var(--sp-line);
+}
+
+.desk-weight:first-child {
+  border-top: 0;
+}
+
+.desk-weight-name {
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.desk-weight-num {
+  text-align: right;
+  font-size: 14px;
+  color: var(--sp-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.desk-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--sp-accent), var(--sp-accent-2));
+  transform-origin: left center;
+  animation: sp-grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.desk-band {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 2px;
+  border-top: 1px solid var(--sp-line);
+  font-size: 13.5px;
+}
+
+.desk-band:first-child {
+  border-top: 0;
+}
+
+.desk-band-range {
+  color: var(--sp-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Eight routes: four to a row, so the bar keeps its height on a phone. */
+.dash-nav-inner {
+  grid-auto-rows: 46px;
+}
+
+.dash-nav a {
+  min-height: 46px;
+}
+
+@media (min-width: 900px) {
+  .desk {
+    padding: 0 28px 200px;
+  }
+
+  .desk-head {
+    padding: 34px 2px 20px;
+  }
+
+  .desk-grid {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .desk-side {
+    position: sticky;
+    top: 18px;
+    flex-direction: column;
+    overflow: visible;
+    padding: 8px;
+    border-radius: 18px;
+    background: var(--sp-glass);
+    border: 1px solid var(--sp-line);
+    border-top-color: var(--sp-line-top);
+    box-shadow: 0 24px 60px -34px rgba(0, 0, 0, 1);
+  }
+
+  .desk-side a {
+    border-radius: 12px;
+    border-color: transparent;
+    padding: 10px 12px;
+    font-size: 11.5px;
+  }
+
+  .desk-side a[aria-current='page'] {
+    border-color: var(--sp-line-top);
+  }
+
+  .desk-panel {
+    padding: 22px 24px 14px;
+  }
+
+  .desk-row {
+    padding: 13px 6px;
+  }
+
+  .desk-name {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  .desk {
+    padding: 0 14px 214px;
+  }
+}

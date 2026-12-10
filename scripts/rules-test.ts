@@ -17,7 +17,8 @@
 // rules-test-p (the command box reads its English and its fields from
 // config/commands.json, so a new command needs no code change), and
 // rules-test-q (the automatic call list top-up reads its 20 and 80 from
-// config/rules.json, and a bad value fails validation).
+// config/rules.json, and a bad value fails validation), and rules-test-r (the
+// wide desk routes exist and every desk screen renders its real data).
 import { passes } from './lib/testKit';
 import './rules-test-a';
 import './rules-test-b';
@@ -36,6 +37,7 @@ import './rules-test-n';
 import './rules-test-o';
 import './rules-test-p';
 import './rules-test-q';
+import './rules-test-r';
 
 console.log(`Rule test: ${passes.length} groups passed, ${passes.length} assertions blocks.`);
 for (const p of passes) console.log(`  ✓ ${p}`);
