@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
-import { rulesConfig } from '../src/lib/rules';
+import { configIssues, floorFor, priceFor, priceLabelFor, rulesConfig, limitsConfig, assertConfig, leadsConfig, ConfigConflictError } from '../src/lib/rules';
+import { dayPlan } from '../src/lib/markets';
 import { observationDetail, holdReason } from '../src/lib/observation';
 import { parseDdg, parseDdgLite, parseBing } from './lib/search';
-import { emailQueue, emailRows, planFor } from '../src/lib/batches';
+import { assessCandidate, cleanName, duplicateReason, isNewsTitle, newsBusinessName, isGenericTitle } from './lib/leadQuality';
+import { emailEligibility, emailQueue, emailRows, planFor, sendsFor, followUpAfterDays } from '../src/lib/batches';
 import { buildDraft, checkEmail } from '../src/lib/emails';
-import { emailConfig, scoreLead } from '../src/lib/scoring';
-import { dailyPlan, planLabel } from '../src/lib/channels';
+import { emailConfig, scoreLead, offerDef } from '../src/lib/scoring';
+import { isUsLead, isUsMarket } from '../src/lib/geo';
+import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote, dailyPlan, planLabel, noEmailHook, demoSentence, monthlySentence, channelCounts } from '../src/lib/channels';
+import { classifyReply, draftReply, recordReply } from '../src/lib/replies';
+import { buildWeeklyReport } from '../src/lib/report';
+import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
+import { leadEconomics } from '../src/lib/economics';
+import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
+import { learn, summarizeBuckets } from '../src/lib/experiments';
 import type { Enrichment, Lead } from '../../src/lib/types';
 import { day, lead, now, pass } from './lib/testKit';
 
@@ -127,3 +136,72 @@ assert.equal(emailQueue([unverifiedPlan], [], '2026-12-10', now).length, 0);
 // other number the batch prints.
 assert.equal(emailQueue(emailReady, [{ leadId: 'plan-20', date: '2026-12-10' }], '2026-12-10', now).length, planAll.counts.email - 1);
 pass('plan and queue agree: calls stop at 20 and spill, email count equals the queue, due follow-ups are email rows, unverified is in neither');
+
+// 23. One market, one currency. Every offer and every template writes its price
+// once, in USD with a dollar sign, and the strict check fails a draft that names
+// any other currency.
+const moneyLead = lead({ id: 'money', website: { status: 'none' } });
+for (const id of ['website', 'reviews', 'social', 'design'] as const) {
+  const base = scoreLead(moneyLead).bestOffer;
+  const decision = {
+    ...base,
+    id,
+    price: priceFor(id, 'USD'),
+    priceLabel: priceLabelFor(id, 'USD'),
+    priceNote: offerDef(id).priceNote,
+    floor: floorFor(id, 'USD'),
+    currency: 'USD' as const,
+  };
+  for (let variant = 0; variant < 2; variant++) {
+    const draft = buildDraft(moneyLead, decision, emailConfig, variant);
+    assert.ok(draft, `${id} draft should exist`);
+    assert.ok(draft!.body.includes('$'), `${id} draft must show a dollar price`);
+    assert.equal(/A\$|CA\$|NZ\$|€|£/.test(draft!.body), false, `${id} draft names a foreign currency symbol`);
+    assert.equal(/\b(AUD|CAD|EUR|GBP|NZD)\b/.test(draft!.body), false, `${id} draft names a foreign currency code`);
+    assert.equal(draft!.offer.currency, 'USD');
+    assert.equal(checkEmail(draft!, moneyLead, decision, emailConfig).ok, true, checkEmail(draft!, moneyLead, decision, emailConfig).failures.join('; '));
+  }
+}
+// A stale lead from an old market still gets USD copy, and the guard catches a
+// hand-edited euro price.
+const staleLead = lead({ id: 'stale', country: 'Ireland', countryCode: 'IE', currency: 'EUR' });
+assert.equal(scoreLead(staleLead).bestOffer.currency, 'USD');
+const staleDraft = buildDraft(staleLead, scoreLead(staleLead).bestOffer, emailConfig)!;
+assert.equal(/€|£|A\$/.test(staleDraft.body), false);
+const usdDraft = buildDraft(lead(), scoreLead(lead()).bestOffer, emailConfig)!;
+const euroDraft = { ...usdDraft, body: usdDraft.body.replaceAll('$349', '€329') };
+const euroCheck = checkEmail(euroDraft, lead(), scoreLead(lead()).bestOffer, emailConfig);
+assert.equal(euroCheck.ok, false);
+assert.ok(euroCheck.failures.some((f) => f.includes('other than USD')));
+pass('USD only: every offer and template writes one dollar price, and the strict check fails any other currency');
+
+// 24. The desk sells in the United States only. No market, plan or lead may sit
+// outside the US, and the Ohio cities around Cleveland are searched.
+assert.deepEqual(leadsConfig.markets.map((m) => m.code), ['US']);
+assert.equal(leadsConfig.markets.every((m) => m.country === 'United States' && m.currency === 'USD'), true);
+assert.deepEqual(rulesConfig.markets.englishFirst, ['US']);
+const ohio = leadsConfig.markets[0].regions.find((r) => r.id === 'ohio')!;
+for (const city of ['Cleveland', 'Euclid', 'Lakewood', 'Parma', 'Garfield Heights', 'Maple Heights', 'Cleveland Heights', 'Shaker Heights', 'Warrensville Heights', 'Bedford', 'Brook Park', 'Middleburg Heights']) {
+  assert.ok(ohio.cities.includes(city), `${city} must be an Ohio search city`);
+}
+const priorities = leadsConfig.markets[0].regions.map((r) => (r as { priority?: number }).priority ?? 3);
+assert.deepEqual(priorities, [...priorities].sort((a, b) => a - b));
+assert.equal(priorities[0], 1);
+const plans = dayPlan(now);
+assert.ok(plans.length >= 20);
+assert.ok(plans.length <= leadsConfig.maxQueriesPerRun);
+assert.equal(plans.every((p) => isUsMarket(p.marketCode) && p.country === 'United States' && p.currency === 'USD'), true);
+const planCities = new Set(plans.map((p) => p.city));
+assert.ok(planCities.size >= 5 && planCities.size <= 6);
+assert.equal(plans.length, planCities.size * 8);
+assert.equal(plans.some((p) => !p.query.includes('near me') && p.query.includes(', OH')), true);
+for (const code of ['GB', 'IE', 'AU', 'CA', 'NZ']) {
+  assert.equal(isUsMarket(code), false);
+  assert.equal(isUsLead({ countryCode: code }), false);
+}
+assert.equal(isUsMarket(undefined), false);
+assert.equal(isUsLead({ countryCode: 'US' }), true);
+assert.equal(isUsLead({ country: 'United States' }), true);
+assert.equal(isUsLead({ country: 'Ireland' }), false);
+assert.equal(isUsLead({}), false);
+pass('US only: one market, USD everywhere, Ohio first with the Cleveland suburbs, and no plan or lead outside the US');
