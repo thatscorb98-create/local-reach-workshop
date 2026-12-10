@@ -63,7 +63,7 @@ if (dryRun) {
 
 for (let i = 0; i < rows.length; i += 100) {
   const chunk = rows.slice(i, i + 100);
-  const res = await fetch(`${url}/rest/v1/replies?on_conflict=id`, {
+  const res = await fetch(`${url}/rest/v1/lrw_replies?on_conflict=id`, {
     method: 'POST',
     headers: {
       apikey: key,
