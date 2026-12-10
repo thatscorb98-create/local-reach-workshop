@@ -72,6 +72,8 @@ export interface SentMail {
   at: string | null;
   lead_id?: string | null;
   status?: string | null;
+  business?: string | null;
+  to_email?: string | null;
 }
 
 const PENDING_KEY = 'lrw.pending.v1';
@@ -141,12 +143,16 @@ export async function loadSent(): Promise<SentMail[]> {
   // The business and the status are nice to have on the desk. A project whose
   // emails table lacks those columns still loads the two numbers Today needs.
   try {
-    return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,at,lead_id,status&order=at.desc&limit=300`);
+    return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,at,lead_id,status,business,to_email&order=at.desc&limit=300`);
   } catch {
     try {
-      return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,at&order=at.desc&limit=300`);
+      return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,at,lead_id,status&order=at.desc&limit=300`);
     } catch {
-      return [];
+      try {
+        return await get<SentMail[]>(`${TABLES.emails}?select=id,subject,at&order=at.desc&limit=300`);
+      } catch {
+        return [];
+      }
     }
   }
 }

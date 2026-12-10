@@ -15,6 +15,11 @@ function tagClass(status: string): string {
 
 export function DeskEmails({ data }: { data: DashData }) {
   const byLead = new Map(data.leads.map((lead) => [lead.id, lead.business]));
+  // Older send logs carry no lead id, so the address on the row finds the
+  // business in the lead list. The business the sender stored wins over both.
+  const byMail = new Map(
+    data.leads.filter((lead) => lead.email).map((lead) => [String(lead.email).trim().toLowerCase(), lead.business]),
+  );
   const rows = [...data.sent].sort((a, b) => new Date(b.at ?? 0).getTime() - new Date(a.at ?? 0).getTime());
   const sent = rows.filter((row) => (row.status ?? 'sent') === 'sent').length;
 
@@ -36,7 +41,10 @@ export function DeskEmails({ data }: { data: DashData }) {
         {rows.length ? (
           <div className="desk-list">
             {rows.map((row) => {
-              const business = row.lead_id ? byLead.get(row.lead_id) : undefined;
+              const business =
+                (row.business && row.business.trim()) ||
+                (row.lead_id ? byLead.get(row.lead_id) : undefined) ||
+                (row.to_email ? byMail.get(row.to_email.trim().toLowerCase()) : undefined);
               const status = row.status ?? 'sent';
               return (
                 <div className="desk-row" key={row.id}>
