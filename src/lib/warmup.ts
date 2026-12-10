@@ -1,4 +1,5 @@
 import { limitsConfig } from './rules';
+import { rampStep } from './ramp';
 import type { Lead, SentRecord } from './types';
 
 const DAY_MS = 86_400_000;
@@ -32,6 +33,7 @@ export function budgetWarmup(cap: number, remaining: number): number {
   return Math.max(0, Math.min(cap, remaining));
 }
 
+
 export function warmupStatus(sent: SentRecord[], leads: Lead[], now = new Date()): WarmupStatus {
   const w = limitsConfig.warmup;
   const dailyCap = limitsConfig.daily.emailCap;
@@ -56,7 +58,7 @@ export function warmupStatus(sent: SentRecord[], leads: Lead[], now = new Date()
   let allowed = holding ? 0 : base - bounces.filter((d) => now.getTime() - d.getTime() <= w.holdDays * DAY_MS).length * w.bounceDrop;
   const weekday = now.getDay() >= 1 && now.getDay() <= 5;
   if (warm && weekday && !holding) allowed = Math.max(allowed, w.weekdayFloor);
-  allowed = Math.max(0, Math.min(allowed, w.maxSends, dailyCap));
+  allowed = Math.max(0, Math.min(allowed, w.maxSends, dailyCap, rampStep().current.cap));
 
   const today = isoDate(now);
   const sentToday = sent.filter((s) => s.date === today).length;
@@ -65,7 +67,7 @@ export function warmupStatus(sent: SentRecord[], leads: Lead[], now = new Date()
     ? `Holding until ${holdUntil}: a bounce or complaint drops the step by ${w.bounceDrop} and pauses sending for ${w.holdDays} days.`
     : warm
       ? `Warm: ${w.maxSends} a day. A weekday keeps at least ${w.weekdayFloor}.`
-      : `Stage ${stage}: ${allowed} sends a day today, then +${w.stepSends} every ${w.stepDays} days.`;
+      : `Stage ${stage}: ${allowed} sends a day today, then +${w.stepSends} every ${w.stepDays} days. Ramp: the cap is ${rampStep().current.cap}, and the next step is ${rampStep().next?.cap ?? rampStep().current.cap} after a clean day.`;
 
   return { enabled: true, stage, base, allowed, sentToday, remaining: Math.max(0, allowed - sentToday), warm, holding, holdUntil, bounces: bounces.length, note };
 }
