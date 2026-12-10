@@ -2,6 +2,7 @@
 // what is the one reason to call, what do we pitch, and when did we last talk.
 // The leads come from lrw_leads, which already carries a score and a reason.
 import { offersConfig, scoreLead } from '../scoring';
+import { callScript } from '../batches';
 import type { Lead, OfferDecision } from '../types';
 import { dashConfig, offerById } from './config';
 import type { CallRecord, DealRecord, LeadRow, ReplyRow } from './db';
@@ -21,6 +22,14 @@ export interface DashLead {
   status: string;
   fetchedAt?: string;
   offer: OfferDecision;
+  /** The first line to say on the call, from the call script in config. */
+  firstLine: string;
+}
+
+function firstLineOf(lead: Lead): string {
+  const script = callScript(lead).split('\n')[0] ?? '';
+  const clean = script.replace(/\s+/g, ' ').trim();
+  return clean.length > 150 ? `${clean.slice(0, 149).trimEnd()}…` : clean;
 }
 
 // The stored reason names the offer that fits, so the pitch on the phone
@@ -69,7 +78,8 @@ function asLead(row: LeadRow): Lead {
 }
 
 export function dashLead(row: LeadRow): DashLead {
-  const computed = scoreLead(asLead(row));
+  const source = asLead(row);
+  const computed = scoreLead(source);
   const stored = typeof row.score === 'number' && Number.isFinite(row.score) ? row.score : null;
   const reason = (row.reason ?? '').trim() || computed.bestOffer.reason;
   return {
@@ -87,6 +97,7 @@ export function dashLead(row: LeadRow): DashLead {
     status: row.status ?? 'new',
     fetchedAt: row.fetched_at ?? undefined,
     offer: offerForReason(reason) ?? computed.bestOffer,
+    firstLine: firstLineOf(source),
   };
 }
 
@@ -109,6 +120,7 @@ export function dashLeadFromLead(lead: Lead): DashLead {
     status: lead.status,
     fetchedAt: lead.fetchedAt,
     offer: computed.bestOffer,
+    firstLine: firstLineOf(lead),
   };
 }
 
