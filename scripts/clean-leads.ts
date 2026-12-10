@@ -13,13 +13,14 @@
 // A record whose phone, city and source address disagree is never kept.
 //
 // Only a phone from another known state is checked, so a lead that agrees with
-// itself is left alone. Source records are cached on disk
-// (data/osm-record-cache) and the run is serial with a short gap.
+// itself is left alone. A toll-free number fits every state; a fake number goes.
+// Source records are cached on disk (data/osm-record-cache) and the run is
+// serial with a short gap.
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads, saveLeads, storageName } from './lib/leadsStore.mjs';
-import { judgePlace, stateCode, stateForArea, areaCode, type PlaceAction } from '../src/lib/place';
+import { judgePlace, stateCode, stateForArea, areaCode, isTollFree, looksPlaceholder, type PlaceAction } from '../src/lib/place';
 import type { Lead } from '../src/lib/types';
 
 await loadEnv();
@@ -77,9 +78,22 @@ let unchanged = 0;
 for (const lead of leads) {
   const filed = stateCode((lead.neighborhood ?? '').split(',')[1]);
   const city = (lead.neighborhood ?? '').split(',')[0].trim();
-  // Only a phone that belongs to another known state can contradict the file.
   const phoneState = lead.phone ? stateForArea(areaCode(lead.phone)) : '';
-  if (!lead.phone || !filed || !phoneState || phoneState === filed) {
+  // A number a person cannot dial is not a phone. It goes; a site or form keeps
+  // the lead.
+  if (lead.phone && looksPlaceholder(lead.phone)) {
+    const next = { ...lead, phone: undefined };
+    if (!next.website?.url && !next.contactForm) {
+      removed.push({ business: lead.business, reason: 'The phone number is not dialable, and nothing else reaches the business.' });
+    } else {
+      cleared.push(lead.business);
+      kept.push(next);
+    }
+    continue;
+  }
+  // A toll-free number fits every state. Only a phone that belongs to another
+  // known state can contradict the file.
+  if (!lead.phone || !filed || isTollFree(lead.phone) || !phoneState || phoneState === filed) {
     kept.push(lead);
     unchanged += 1;
     continue;

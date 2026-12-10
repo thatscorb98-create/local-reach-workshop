@@ -13,6 +13,7 @@ import { loadEnv, root } from './lib/env.mjs';
 import { loadLeads } from './lib/leadsStore.mjs';
 import { buildSheet, callSheetText, isOhio, sheetLeads } from '../src/lib/callsheet';
 import { rulesConfig } from '../src/lib/rules';
+import { isTollFree } from '../src/lib/place';
 import type { Lead } from '../src/lib/types';
 
 await loadEnv();
@@ -21,12 +22,14 @@ const { leads, storage } = (await loadLeads()) as { leads: Lead[]; storage: stri
 const date = new Date().toISOString().slice(0, 10);
 
 // A lead filed as Ohio with a phone from another state is a data fault from an
-// old finder run. It does not go on an Ohio call sheet.
+// old finder run. It does not go on an Ohio call sheet. A toll-free number fits
+// any state and stays.
 const OHIO_AREA = new Set(['216', '220', '234', '283', '330', '380', '419', '440', '513', '567', '614', '740', '937']);
 const wrongState = (lead: Lead): boolean => {
   const filedOhio = /,\s*oh$/i.test(String(lead.neighborhood ?? ''));
   const digits = String(lead.phone ?? '').replace(/\D/g, '').replace(/^1/, '');
   if (!filedOhio || digits.length < 10) return false;
+  if (isTollFree(lead.phone)) return false;
   return !OHIO_AREA.has(digits.slice(0, 3));
 };
 const dropped = (leads as Lead[]).filter(wrongState).length;
