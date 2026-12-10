@@ -10,6 +10,7 @@ import { LeadView } from './LeadView';
 import { Replies } from './Replies';
 import { Deals } from './Deals';
 import { Sent } from './Sent';
+import { CommandBar } from './CommandBar';
 
 const nav = [
   { path: '/app/today', label: 'Today', view: 'today' },
@@ -109,6 +110,8 @@ export function DashApp({ rest, linkError }: { rest: string[]; linkError?: strin
       {view === 'replies' ? <Replies data={data} /> : null}
       {view === 'deals' ? <Deals data={data} /> : null}
       {view === 'sent' ? <Sent range={rest[1] === 'week' ? 'week' : 'today'} data={data} /> : null}
+
+      <CommandBar data={data} />
 
       <nav className="dash-nav" aria-label="Sections">
         <div className="dash-nav-inner">
