@@ -3,6 +3,7 @@
 //   node scripts/mark.mjs --lead "Joe's Deli" --replied
 //   node scripts/mark.mjs --lead search-joe-s-deli-cleveland --do-not-contact
 //   node scripts/mark.mjs --lead "Joe's Deli" --new
+// Flags: --replied --bounced --do-not-contact --new --opt-out
 import { loadEnv, parseFlags } from './lib/env.mjs';
 import { loadLeads, saveLead, storageName } from './lib/leadsStore.mjs';
 

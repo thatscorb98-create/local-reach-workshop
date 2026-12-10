@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Lead, OfferId } from '../lib/types';
 import { offerDef, offersConfig, scoreLead } from '../lib/scoring';
+import { priceLabelFor } from '../lib/rules';
 import { addBuild } from '../lib/store';
 import { navigate } from '../lib/router';
 import { Field, Modal } from './ui';
@@ -32,7 +33,7 @@ export function BuildDeliverableModal({ lead, defaultKind, onClose }: { lead: Le
           <select className="select" value={kind} onChange={(e) => setKind(e.target.value as OfferId)}>
             {offersConfig.offers.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.label} — {o.priceLabel} {o.priceNote}
+                {o.label} — {priceLabelFor(o.id, best.currency)} {o.priceNote}
               </option>
             ))}
           </select>

@@ -13,10 +13,14 @@ export function LeadCard({ lead, showPhone = false }: { lead: Lead; showPhone?: 
       <span>
         <span className="lead-title">{lead.business}</span>
         <span className="lead-meta" style={{ display: 'block' }}>
-          {lead.category} · {lead.neighborhood} · {miles(lead.distanceMiles)}
+          {lead.category} · {lead.neighborhood}
+          {lead.countryCode ? `, ${lead.countryCode}` : ''} · {miles(lead.distanceMiles)}
         </span>
         <span className="lead-facts">
           <OfferChip offer={result.bestOffer} />
+          <span className="chip">
+            {lead.countryCode ?? 'US'} · {lead.currency ?? 'USD'}
+          </span>
           <span className={`chip ${lead.website.status === 'ok' ? '' : 'warn'}`}>{websiteLabel(lead)}</span>
           <span className="chip">{rating} · {reviews}</span>
           <span className="presence">

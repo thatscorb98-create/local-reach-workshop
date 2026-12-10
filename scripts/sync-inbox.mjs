@@ -2,6 +2,8 @@
 // Read the AgentMail inbox and record replies, bounces and opt-outs on leads.
 // Match is by sender address against the lead's email on file, so unrelated
 // mail can never change a lead. Run: npm run sync:inbox
+//
+//   node scripts/sync-inbox.mjs --dry-run   print what would change
 import { loadEnv, requireValue, value } from './lib/env.mjs';
 import { loadLeads, saveLead, storageName } from './lib/leadsStore.mjs';
 
