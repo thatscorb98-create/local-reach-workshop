@@ -4,6 +4,7 @@ import { buildDraft, buildFollowUpDraft, checkEmail } from './emails';
 import { dailyPlan, demoUrlFor, hasVerifiedEmail } from './channels';
 import { rulesConfig } from './rules';
 import { FIXTURE_REFUSAL, isFixtureLead } from './fixtures';
+import { junkReason } from './junk';
 import { noDraftReason, recentUses, tradeGroupFor, varietyConflict, varietyIssues } from './variety';
 
 export interface EmailRow {
@@ -46,6 +47,8 @@ export function followUpDueAt(lead: Lead): Date | null {
 // is a human-readable reason it is held.
 export function emailEligibility(lead: Lead, now = new Date()): string | null {
   if (isFixtureLead(lead)) return FIXTURE_REFUSAL;
+  const junk = junkReason(lead);
+  if (junk) return `Junk gate: ${junk} — not a business, so no email and no call`;
   if (lead.doNotContact || lead.status === 'opted_out') return 'Do not contact';
   if (lead.status === 'replied') return 'Replied — no more email';
   if (lead.status === 'bounced') return 'Bounced';

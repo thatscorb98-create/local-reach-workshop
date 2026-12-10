@@ -2,6 +2,7 @@ import { leadsConfig, rulesConfig } from './rules';
 import { scoreLead } from './scoring';
 import { callScript } from './batches';
 import { siteBrokenKnown } from './observation';
+import { junkReason } from './junk';
 import type { Lead, ScoredLead, SheetEvent, SheetSlot, SheetState } from './types';
 
 const sheetRules = rulesConfig.callSheet;
@@ -28,6 +29,7 @@ export function isOhio(lead: Lead): boolean {
 }
 
 function callReady(lead: Lead): boolean {
+  if (junkReason(lead)) return false;
   if (!lead.phone || !lead.phone.trim()) return false;
   if (lead.doNotContact || lead.status === 'opted_out' || lead.status === 'replied' || lead.status === 'bounced') return false;
   return true;
@@ -137,7 +139,8 @@ export function sheetLeads(sheet: SheetState | undefined, leads: Lead[]): Scored
   return sheet.slots
     .map((slot) => {
       const lead = leads.find((l) => l.id === slot.leadId);
-      return lead ? { lead, result: scoreLead(lead) } : null;
+      // A slot filled before a row was known to be junk never reaches a person.
+      return lead && !junkReason(lead) ? { lead, result: scoreLead(lead) } : null;
     })
     .filter((s): s is ScoredLead => Boolean(s));
 }
