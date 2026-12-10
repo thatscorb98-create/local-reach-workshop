@@ -37,7 +37,6 @@ export function CallsPage() {
         </div>
         <div className="row">
           <span className="chip">{doneCount} of {leads.length} done</span>
-          <span className="chip warn">Sample data</span>
         </div>
       </div>
 
@@ -62,7 +61,11 @@ export function CallsPage() {
 
       <div className="stack" style={{ marginTop: 12 }}>
         {leads.length === 0 ? (
-          <EmptyState title="No calls left in today’s batch">Every lead with a phone is already contacted, opted out, or emailed. Import new leads on the Leads page.</EmptyState>
+          <EmptyState title="No calls in today’s batch">
+            {state.leads.length === 0
+              ? 'No leads loaded yet. Run npm run find:leads or import a CSV on the Leads page.'
+              : 'Every lead with a phone is already contacted, opted out, or emailed. Run the finder again or import new rows.'}
+          </EmptyState>
         ) : (
           leads.map((lead) => {
             const result = scoreLead(lead);

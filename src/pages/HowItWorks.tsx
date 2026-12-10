@@ -138,25 +138,26 @@ export function HowItWorksPage() {
 
         <section className="card">
           <div className="eyebrow">5 · The daily batch</div>
-          <h3>{emailConfig.daily.emailCap} emails, {emailConfig.daily.callBatch} calls, one per lead.</h3>
+          <h3>{emailConfig.daily.emailCap} emails, {emailConfig.daily.callBatch} calls, at most two emails per business.</h3>
           <ul className="small" style={{ marginTop: 8, paddingLeft: 18 }}>
-            <li>The email batch is the top {emailConfig.daily.emailCap} leads with an email, by today’s weights.</li>
-            <li>One email per lead. A lead emailed on any earlier day never appears again.</li>
-            <li>Contacted and opted-out leads never enter a batch. Leads with no email are skipped.</li>
-            <li>Sent counts are kept by date. The hard cap is {emailConfig.daily.emailCap} a day.</li>
+            <li>The batch is the top {emailConfig.daily.emailCap} uncontacted leads with a usable email, by today’s weights.</li>
+            <li>One first email per business. After {emailConfig.daily.followUpAfterDays} days with no reply, one short follow-up. Then stop for good.</li>
+            <li>Replied, bounced, opted-out and do-not-contact leads never enter a batch. Leads with no email are skipped.</li>
+            <li>Sent counts are kept by date. The hard cap is {emailConfig.daily.emailCap} a day, follow-ups included.</li>
             <li>Sending goes one email at a time, with {emailConfig.daily.sendDelaySeconds} seconds between sends. You can stop after the current one.</li>
             <li>The call batch is the top {emailConfig.daily.callBatch} leads with a phone that no email has touched.</li>
+            <li><span className="mono">npm run send:batch</span> runs the same rules from cron, and <span className="mono">npm run sync:inbox</span> records replies and bounces.</li>
           </ul>
         </section>
 
         <section className="card">
           <div className="eyebrow">6 · Data rules</div>
           <ul className="small" style={{ marginTop: 8, paddingLeft: 18 }}>
-            <li>The seed list holds 60 fictional Cleveland-area businesses. Phones use 555-01xx, emails use example.com, and the UI marks them “Sample data”.</li>
-            <li>Your imports, notes, weights, sends and built previews stay in this browser’s storage. Nothing is uploaded.</li>
-            <li>A CSV import merges by business name. Your notes, builds and pipeline status stay on the lead.</li>
-            <li>The optional live source writes <span className="mono">public/data/leads.live.json</span> from Google Places. It stays off until a key exists in <span className="mono">.env</span>. No key is needed for the app to run.</li>
-            <li>Emails are only sent to a lead’s email on file. The app sends nothing except the batch you start.</li>
+            <li>There is no sample data in this app. If nothing is loaded, the pages say “no leads loaded yet” and show how to load real leads.</li>
+            <li><span className="mono">npm run find:leads</span> searches with Tavily and writes only facts from the results: name, area, site, phone, email, rating, review count and the source URL.</li>
+            <li>Every lead keeps its source links, shown on the detail view as “Where this came from”. A field that was not in the source stays empty.</li>
+            <li>Your imports, notes, weights and built previews stay in this browser. Lead facts and send history live in Supabase when it is configured, otherwise in <span className="mono">public/data/leads.json</span>.</li>
+            <li>Emails are only sent to a lead’s email on file. Nothing is sent by the build, page load, or tests.</li>
           </ul>
         </section>
 
@@ -169,10 +170,10 @@ export function HowItWorksPage() {
           </p>
         </section>
 
-        <Notice tone="warn">
+        <Notice>
           <span>
-            Sample data is for testing the app, not for real outreach. Import real businesses before you send, and keep the opt-out line in
-            every email.
+            Keep the opt-out line in every email. If a business replies stop, mark it do not contact — the app and the scheduler both hold it
+            out of every later batch.
           </span>
         </Notice>
       </div>
