@@ -2,7 +2,8 @@
   "sender": {
     "name": "Corbin Sullivan",
     "business": "Local Reach Workshop",
-    "email": "thatscorb98@gmail.com"
+    "email": "thatscorb98@gmail.com",
+    "address": "1223 Argonne Rd, South Euclid, OH 44121"
   },
   "optOut": "If you would rather not hear from me, reply stop and I will not write again.",
   "daily": {
@@ -17,7 +18,16 @@
     "maxWords": 150,
     "maxExclamation": 1,
     "subjectMaxLength": 70,
-    "bannedWords": ["free money", "guaranteed", "act now", "limited time", "urgent", "100%", "cheapest", "best in the world"]
+    "bannedWords": [
+      "free money",
+      "guaranteed",
+      "act now",
+      "limited time",
+      "urgent",
+      "100%",
+      "cheapest",
+      "best in the world"
+    ]
   },
   "templates": {
     "website": [

@@ -1,8 +1,8 @@
 {
-  "version": "3.0.0",
+  "version": "4.0.0",
   "warmup": {
     "enabled": true,
-    "startDate": null,
+    "startDate": "2026-12-10",
     "startSends": 5,
     "stepSends": 5,
     "stepDays": 3,
