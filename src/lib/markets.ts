@@ -1,4 +1,5 @@
 import { leadsConfig } from './rules';
+import sourcesJson from '../../config/sources.json';
 import type { Currency } from './types';
 
 export interface SearchPlan {
@@ -60,13 +61,12 @@ function fill(pattern: string, trade: string, row: Row): string {
 }
 
 // The United States only, in priority order: the top region block (Ohio) fills
-// most of the day, then two cities from the other blocks. The home city is
-// searched every day. The rest of the window moves with the day number, so the
-// same city is not searched every day and never twice in one run. Each city gets
-// two rotating trades and every query pattern.
+// most of the day, then two cities from the other blocks. The window moves with
+// the day number, so the same city is not searched every day and never twice in
+// one run. Every city gets eight searches across all trade groups. The order
+// moves with the day and with the city, so food cannot eat the whole budget.
 const PRIMARY_SLOTS = 4;
 const OTHER_SLOTS = 2;
-const CATEGORIES_PER_CITY = 2;
 
 export function dayPlan(date = new Date(), maxQueries = leadsConfig.maxQueriesPerRun): SearchPlan[] {
   const rows = rowsByPriority();
@@ -93,35 +93,34 @@ export function dayPlan(date = new Date(), maxQueries = leadsConfig.maxQueriesPe
     for (let i = 0; i < otherSlots; i++) push(others[(day * otherSlots + i) % others.length]);
   }
 
-  const categories = leadsConfig.categories;
+  // All trade groups in every city, in a different order each run: the day
+  // number moves the start, and each city moves it again. Food cannot eat the
+  // whole budget.
+  const groups = (sourcesJson as unknown as { trades?: { id: string; label: string; terms: string[] }[] }).trades ?? [];
+  const trades = groups.flatMap((g) => g.terms.map((term) => ({ id: g.id, label: g.label, term })));
   const plans: SearchPlan[] = [];
-  let cursor = categories.length ? day % categories.length : 0;
+  if (!trades.length) return plans;
 
-  for (const row of window) {
-    const chosen: typeof categories = [];
-    for (let k = 0; k < CATEGORIES_PER_CITY && categories.length; k++) {
-      const category = categories[(cursor + k) % categories.length];
-      if (category?.queries.length && !chosen.some((c) => c.id === category.id)) chosen.push(category);
+  const perCity = 8;
+  window.forEach((row, cityIndex) => {
+    const start = (day * 3 + cityIndex * 5) % trades.length;
+    for (let k = 0; k < perCity; k += 1) {
+      if (plans.length >= maxQueries) return;
+      const trade = trades[(start + k) % trades.length];
+      plans.push({
+        query: fill(patterns[k % patterns.length], trade.term, row),
+        category: trade.label,
+        categoryId: trade.id,
+        marketCode: market?.code ?? 'US',
+        country: market?.country ?? 'United States',
+        currency: 'USD',
+        region: row.region,
+        city: row.city,
+        state: row.state,
+      });
     }
-    cursor += CATEGORIES_PER_CITY;
-    for (const category of chosen) {
-      const trade = category.queries[(day + plans.length) % category.queries.length];
-      for (const pattern of patterns) {
-        if (plans.length >= maxQueries) return plans;
-        plans.push({
-          query: fill(pattern, trade, row),
-          category: category.label,
-          categoryId: category.id,
-          marketCode: market?.code ?? 'US',
-          country: market?.country ?? 'United States',
-          currency: 'USD',
-          region: row.region,
-          city: row.city,
-          state: row.state,
-        });
-      }
-    }
-  }
+  });
+
   return plans;
 }
 
