@@ -1,36 +1,24 @@
 {
-  "runAt": "2026-12-10T11:41:00Z",
-  "source": "Nominatim (OpenStreetMap), 30 Ohio cities, 8 trade groups",
-  "enrichment": {
-    "selected": 60,
-    "withWebsite": 60,
-    "pagesRead": 171,
-    "pageFailures": 10,
-    "facts": {
-      "hours": 21,
-      "mobileViewport": 50,
-      "contactForm": 23,
-      "socialLink": 34,
-      "copyrightYear": 23,
-      "verifiedEmail": 18,
-      "https": 56
-    },
-    "proofsTotal": 225,
-    "leadsWithANewFact": 44,
-    "noEmailFound": 42
-  },
-  "callSheet": {
-    "date": "2026-12-10",
-    "size": 20,
-    "ohio": 19,
-    "clevelandAndSuburbs": 12,
-    "leftOffWrongStatePhone": 90
+  "runAt": "2026-12-10T12:08:24Z",
+  "asked": 150,
+  "availableUnenrichedOhioWithSite": 101,
+  "enriched": 101,
+  "greaterClevelandInside": 79,
+  "sitesRead": 101,
+  "pagesFetched": 174,
+  "sitesNotAnswered": 27,
+  "verifiedEmailsFound": 29,
+  "contactFormsFound": 16,
+  "leadsWithEmailOrForm": 36,
+  "fileAfter": {
+    "leads": 343,
+    "verifiedEmails": 68,
+    "contactForms": 59,
+    "emailOrForm": 99
   },
   "plan": {
-    "emailRows": 11,
-    "enrichedThisRun": 5,
-    "fromThisLeadSupply": 11,
-    "queuedToday": 1
+    "emailRows": 15,
+    "daysAtFivePerDay": 3
   },
-  "note": "Counts only. No business name, phone or address is in this file; the leads and the call sheet stay local."
+  "note": "Counts only. No business name, address or email address is in this file; the leads stay local."
 }
