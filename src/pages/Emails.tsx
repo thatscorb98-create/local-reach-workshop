@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Lead } from '../lib/types';
 import { emailConfig } from '../lib/scoring';
+import { limitsConfig } from '../lib/rules';
 import { emailsToCsv } from '../lib/emails';
 import { emailRows } from '../lib/batches';
+import { warmupStatus, budgetWarmup } from '../lib/warmup';
+import { leadEconomics, emailCost, money } from '../lib/economics';
 import { markSent, setEmailVariant, setLeadStatus, todayISO } from '../lib/store';
 import { useAppState } from '../lib/useStore';
 import { download, fmtDate } from '../lib/format';
@@ -20,6 +23,7 @@ export function EmailsPage() {
   const date = todayISO();
   const rows = useMemo(() => emailRows(state.leads, state.sent, date, state.emails), [state.leads, state.sent, date, state.emails]);
   const sentToday = state.sent.filter((s) => s.date === date).length;
+  const warm = warmupStatus(state.sent, state.leads);
   const ready = rows.filter((r) => r.check.ok && r.draft && !r.sentAt);
   const held = rows.filter((r) => !r.check.ok);
   const followUps = rows.filter((r) => r.kind === 'follow-up').length;
@@ -35,7 +39,7 @@ export function EmailsPage() {
   }, []);
 
   const delay = Math.max(5, emailConfig.daily.sendDelaySeconds);
-  const capLeft = Math.max(0, emailConfig.daily.emailCap - sentToday);
+  const capLeft = budgetWarmup(emailConfig.daily.emailCap, warm.remaining);
   const canSend = Boolean(sender?.available) && ready.length > 0 && capLeft > 0 && !sending;
   const shown = onlyHeld ? held : rows;
 
@@ -64,6 +68,13 @@ export function EmailsPage() {
             provider: res.provider ?? sender.provider ?? 'unknown',
             id: res.id,
             kind: row.kind,
+            subject: row.draft.subject,
+            tokens: row.draft.modelTokens,
+            costUsd: emailCost(row.draft.modelTokens),
+            offerId: row.draft.offer.id,
+            variant: row.draft.variant,
+            subjectStyle: row.draft.subjectStyle,
+            openingStyle: row.draft.openingStyle,
           },
         ]);
       } else {
@@ -96,9 +107,26 @@ export function EmailsPage() {
           </p>
         </div>
         <div className="row">
-          <span className="chip">{sentToday} / {emailConfig.daily.emailCap} sent today</span>
+          <span className="chip">{sentToday} / {warm.allowed} sent today</span>
+          <span className={`chip ${warm.warm ? 'ok' : ''}`}>{warm.warm ? 'Warm' : warm.holding ? 'Holding' : `Warm-up ${warm.stage}`}</span>
           {followUps ? <span className="chip">{followUps} follow-up{followUps === 1 ? '' : 's'}</span> : null}
           {held.length ? <span className="chip bad">{held.length} held</span> : <span className="chip ok">All checks pass</span>}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="row spread">
+          <div>
+            <div className="eyebrow">Warm-up stage</div>
+            <h3>
+              {warm.allowed} sends allowed today · {warm.sentToday} used · {warm.remaining} left
+            </h3>
+            <p className="small" style={{ marginTop: 4 }}>
+              {warm.note} Bounce or complaint: −{limitsConfig.warmup.bounceDrop} and a {limitsConfig.warmup.holdDays}-day pause. Once warm, a
+              weekday keeps at least {limitsConfig.warmup.weekdayFloor}. The ramp lives in <span className="mono">config/limits.json</span>.
+            </p>
+          </div>
+          <span className="chip outline">{warm.warm ? 'Warm' : `Step ${warm.stage}`}</span>
         </div>
       </div>
 
@@ -247,6 +275,10 @@ export function EmailsPage() {
                 </div>
                 <div className="row tight">
                   <span className="small muted">{row.check.words} words</span>
+                  <span className="small muted">
+                    {row.draft?.modelTokens ?? 0} tokens · cost {money(emailCost(row.draft?.modelTokens ?? 0))} · profit{' '}
+                    {money(leadEconomics(row.lead, row.draft?.offer ?? undefined).expectedProfitLocal, row.lead.currency ?? 'USD')}
+                  </span>
                   {row.draft ? <CopyButton text={`${row.draft.subject}\n\n${row.draft.body}`} label="Copy" /> : null}
                   {row.draft && row.kind === 'first' ? (
                     <button className="btn sm" onClick={() => setEmailVariant(row.lead.id, row.draft!.variant + 1)}>
