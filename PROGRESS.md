@@ -1,8 +1,33 @@
 # Progress
 
-Updated: stage 9, 2026-12-10.
+Updated: stage 10, 2026-12-10.
 
-## Stage 9 (this round)
+## Stage 10 (this round)
+
+- **The call list tops itself up.** `npm run topup:leads` counts the callable
+  pool: leads with a phone, status `new`, a score at or above the call sheet
+  floor, clean of the junk gate, and not already on today's 20 lead sheet. If
+  the pool is above 20 it prints one line and stops in under a second, changing
+  nothing. At 20 or below it runs the finder in city chunks until 80 new
+  callable leads are on file, or until 4 minutes have passed, then prints how
+  many it added and the new pool size.
+- **Finder as a function.** The finder body moved to `scripts/lib/finder.ts`.
+  `scripts/find-leads.ts` is now the command over it, and the top-up calls the
+  same code directly. No shell call, and no second copy of the rules.
+- **The numbers are config.** `config/rules.json` gains a `topup` block:
+  `belowPool` 20, `addLeads` 80, `maxMinutes` 4. `src/lib/rules.ts` checks they
+  are positive whole numbers and a window of 1 to 4 minutes, so a bad value
+  stops the build. The call sheet stays at 20, and scoring, email and the
+  dashboard are unchanged.
+- **The daily run tops up too.** `npm run daily` now ends with `topup:leads`,
+  so the 08:10 run refills the pool.
+- **Rule test group 40.** The pool is real callable leads, a pool above 20 adds
+  nothing, a pool at 20 fills to 80, the clock stops the run, and a bad config
+  value fails validation.
+- Checked here: the pool is 101 of 330 leads, so the command printed
+  "Call pool is 101, above 20. Nothing to do." in 0.5 s and wrote nothing.
+
+## Stage 9
 
 - **A real dashboard, not cards of numbers.** The phone home at `#/app/today` is
   a deep near-black page with a soft blue-violet nebula behind the top, a faint
@@ -170,7 +195,7 @@ Full detail lives in `PROGRESS-ARCHIVE.md` (stages 6, 5 and 4) and
 
 | File | Controls |
 | --- | --- |
-| `config/rules.json` | lead quality, search providers, call sheet, enrichment, economics, markets + denylist, demo site, learning, sender |
+| `config/rules.json` | lead quality, search providers, call sheet, top-up, enrichment, economics, markets + denylist, demo site, learning, sender |
 | `config/limits.json` | warm-up ramp, daily caps |
 | `config/leads.json` | markets (United States), regions, cities, categories, query patterns, daily target, directory hosts |
 | `config/scoring.json` | weights, presets, scales, bands, thresholds |
@@ -188,6 +213,7 @@ npm run test:rules
 
 npm run find:leads
 npm run find:leads -- --dry-run
+npm run topup:leads      # refill the call pool when it reaches 20
 npm run enrich
 npm run enrich -- --limit 20 --force
 npm run daily            # find -> enrich -> send
