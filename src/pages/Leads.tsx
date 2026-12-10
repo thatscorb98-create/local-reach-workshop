@@ -186,7 +186,7 @@ export function LeadsPage({ openId }: { openId?: string }) {
             </button>
           }
         >
-          Run <span className="mono">npm run find:leads</span> to search Cleveland with Tavily and write real businesses to{' '}
+          Run <span className="mono">npm run find:leads</span> to search the day’s markets with Tavily and write real businesses to{' '}
           <span className="mono">public/data/leads.json</span>, or import a spreadsheet here. Nothing is made up to fill the space.
         </EmptyState>
       ) : filtered.length === 0 ? (
