@@ -1,5 +1,5 @@
 {
-  "output": "public/data/leads.json",
+  "output": "data/leads.json",
   "maxResultsPerQuery": 10,
   "maxQueriesPerRun": 48,
   "minLeadsPerRun": 20,

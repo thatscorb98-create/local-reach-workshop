@@ -33,14 +33,25 @@ export async function loadRemoteLeads(): Promise<RemoteLeads> {
   return loadFileLeads();
 }
 
-async function loadFileLeads(): Promise<RemoteLeads> {
+async function readLeads(url: string): Promise<LeadsFile | null> {
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/leads.json`, { headers: { accept: 'application/json' } });
-    if (!res.ok) return { leads: [], source: 'none' };
-    const data = (await res.json()) as LeadsFile;
-    const leads = (data.leads ?? []).filter((l): l is Lead => Boolean(l && l.id && l.business));
-    return { leads, source: leads.length ? 'file' : 'none', fetchedAt: data.fetchedAt ?? undefined };
+    const res = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!res.ok) return null;
+    return (await res.json()) as LeadsFile;
   } catch {
-    return { leads: [], source: 'none' };
+    return null;
   }
+}
+
+// The real leads live in the private data file, so the browser asks the local
+// server for them. The public file is an empty placeholder now and is read only
+// as a last resort, so an old copy cannot shadow the private one.
+async function loadFileLeads(): Promise<RemoteLeads> {
+  for (const url of ['/api/leads', `${import.meta.env.BASE_URL}data/leads.json`]) {
+    const data = await readLeads(url);
+    if (!data) continue;
+    const leads = (data.leads ?? []).filter((l): l is Lead => Boolean(l && l.id && l.business));
+    if (leads.length) return { leads, source: 'file', fetchedAt: data.fetchedAt ?? undefined };
+  }
+  return { leads: [], source: 'none' };
 }
