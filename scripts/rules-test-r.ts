@@ -27,7 +27,7 @@ assert.deepEqual(
 );
 
 const a = dashLeadFromLead(lead({ id: 'desk-a', business: 'Sarita Cafe', phone: '(216) 555-0101', neighborhood: 'Cleveland, OH' }));
-const b = dashLeadFromLead(lead({ id: 'desk-b', business: 'Boro Bakery', phone: '(216) 555-0102', neighborhood: 'Lakewood, OH', status: 'contacted' }));
+const b = dashLeadFromLead(lead({ id: 'desk-b', business: 'Boro Bakery', phone: '(216) 555-0102', neighborhood: 'Lakewood, OH', status: 'contacted', email: 'boro@bakery.test' }));
 const data = {
   loading: false,
   source: 'supabase',
@@ -38,6 +38,9 @@ const data = {
   sent: [
     { id: 'm1', subject: 'A quiet website for Sarita Cafe', at: '2026-12-09T14:00:00.000Z', lead_id: 'desk-a', status: 'sent' },
     { id: 'm2', subject: 'Follow-up on the site', at: '2026-12-08T14:00:00.000Z', lead_id: 'desk-b', status: 'held' },
+    { id: 'm3', subject: 'A cleaner look', at: '2026-12-07T14:00:00.000Z', lead_id: null, status: 'sent', business: 'High Point Climbing', to_email: 'info@highpoint.test' },
+    { id: 'm4', subject: 'Matched by address', at: '2026-12-06T14:00:00.000Z', lead_id: null, status: 'sent', business: null, to_email: 'Boro@Bakery.test' },
+    { id: 'm5', subject: 'Nobody we know', at: '2026-12-05T14:00:00.000Z', lead_id: null, status: 'failed', business: null, to_email: null },
   ],
   pending: 0,
   error: null,
@@ -75,6 +78,14 @@ assert.ok(emailsPage.includes('Sarita Cafe'));
 assert.ok(emailsPage.includes('sent'));
 assert.ok(emailsPage.includes('held'));
 assert.ok(emailsPage.includes('Dec 9, 2026'));
+// A row with no lead id still names the business: the stored name first, then
+// the address on the row against the lead list. Only a row with neither says
+// there is no lead on record.
+assert.ok(emailsPage.includes('High Point Climbing'), 'the stored business shows');
+const noLead = emailsPage.split('No lead on record').length - 1;
+assert.equal(noLead, 1, 'only the row with no lead id, no stored name and no address says there is no lead');
+assert.equal(emailsPage.split('Boro Bakery').length - 1, 2, 'the address on the row finds the business');
+assert.ok(emailsPage.includes('failed'), 'a failed send shows its status');
 
 // Scoring: every weight and band is the one in config, and the rules floors
 // are the ones in config/rules.json.
