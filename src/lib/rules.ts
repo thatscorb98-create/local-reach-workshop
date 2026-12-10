@@ -119,6 +119,15 @@ export interface SearchConfig {
   tavilyKeyEnv: string;
 }
 
+// The automatic lead top-up. A callable pool at or below belowPool makes the
+// top-up run the finder until addLeads new callable leads exist, or until
+// maxMinutes have passed.
+export interface TopupConfig {
+  belowPool: number;
+  addLeads: number;
+  maxMinutes: number;
+}
+
 export interface RulesConfig {
   version: string;
   channels: ChannelsConfig;
@@ -127,6 +136,7 @@ export interface RulesConfig {
   demoSites: DemoSitesConfig;
   leadQuality: LeadQualityConfig;
   callSheet: CallSheetConfig;
+  topup: TopupConfig;
   enrichment: EnrichmentConfig;
   emailTrust: EmailTrustConfig;
   economics: EconomicsConfig;
@@ -248,12 +258,33 @@ export class ConfigConflictError extends Error {
 
 const between = (n: number, min: number, max: number) => Number.isFinite(n) && n >= min && n <= max;
 
+const wholePositive = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n > 0;
+
+// The top-up numbers, checked apart from the file so a bad value can be proven
+// to fail without editing config/rules.json.
+export function topupIssues(cfg: TopupConfig): ConfigIssue[] {
+  const issues: ConfigIssue[] = [];
+  const add = (keyA: string, valueA: unknown, message: string) =>
+    issues.push({ keyA, valueA, keyB: 'rules.topup', valueB: cfg, message });
+  if (!wholePositive(cfg?.belowPool)) {
+    add('rules.topup.belowPool', cfg?.belowPool, 'The top-up pool floor must be a positive whole number.');
+  }
+  if (!wholePositive(cfg?.addLeads)) {
+    add('rules.topup.addLeads', cfg?.addLeads, 'The top-up must add a positive whole number of leads.');
+  }
+  if (!between(cfg?.maxMinutes, 1, 4)) {
+    add('rules.topup.maxMinutes', cfg?.maxMinutes, 'The top-up must stop between 1 and 4 minutes.');
+  }
+  return issues;
+}
+
 export function configIssues(): ConfigIssue[] {
   const issues: ConfigIssue[] = [];
   const add = (keyA: string, valueA: unknown, keyB: string, valueB: unknown, message: string) =>
     issues.push({ keyA, valueA, keyB, valueB, message });
 
   const sheet = rulesConfig.callSheet;
+  issues.push(...topupIssues(rulesConfig.topup));
   const daily = limitsConfig.daily;
   const warm = limitsConfig.warmup;
   const bands = [...scoringConfig.bands].sort((a, b) => a.min - b.min);
