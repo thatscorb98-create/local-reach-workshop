@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
-import { configIssues, floorFor, priceFor, priceLabelFor, rulesConfig, assertConfig, leadsConfig, ConfigConflictError } from '../src/lib/rules';
+import { configIssues, floorFor, priceFor, priceLabelFor, rulesConfig, limitsConfig, assertConfig, leadsConfig, ConfigConflictError } from '../src/lib/rules';
 import { dayPlan } from '../src/lib/markets';
+import { observationDetail, holdReason } from '../src/lib/observation';
+import { parseDdg, parseDdgLite, parseBing } from './lib/search';
 import { assessCandidate, cleanName, duplicateReason, isNewsTitle, newsBusinessName, isGenericTitle } from './lib/leadQuality';
-import { emailEligibility, emailQueue, sendsFor, followUpAfterDays } from '../src/lib/batches';
+import { emailEligibility, emailQueue, emailRows, planFor, sendsFor, followUpAfterDays } from '../src/lib/batches';
 import { buildDraft, checkEmail } from '../src/lib/emails';
 import { emailConfig, scoreLead } from '../src/lib/scoring';
-import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
+import { verifyEmail, rankChannels, bestChannel, buildFormMessage, emailNote, dailyPlan, planLabel, noEmailHook, demoSentence, monthlySentence, channelCounts } from '../src/lib/channels';
+import { classifyReply, draftReply, recordReply } from '../src/lib/replies';
+import { buildWeeklyReport } from '../src/lib/report';
 import { budgetWarmup, warmupStatus } from '../src/lib/warmup';
 import { leadEconomics } from '../src/lib/economics';
-import type { Lead, SentRecord } from '../../src/lib/types';
+import { buildSheet, sheetQueue, sheetShortMessage } from '../src/lib/callsheet';
+import { learn, summarizeBuckets } from '../src/lib/experiments';
+import type { Lead } from '../../src/lib/types';
 import { day, lead, now, pass } from './lib/testKit';
 
 // 1. Config: no conflicts, and a conflict names both settings.
@@ -18,13 +24,17 @@ const conflict = new ConfigConflictError([{ keyA: 'a.size', valueA: 21, keyB: 'b
 assert.ok(conflict.message.includes('a.size') && conflict.message.includes('b.size'));
 pass('config loads, validates, and a conflict prints both settings');
 
-// 2. Markets: 30 searches, several countries, no denied country, local currency.
+// 2. Markets: the United States only. 30 searches, all US, all USD, and the
+// first cities of the day are Ohio, so the Cleveland area is always worked.
 const plan = dayPlan(now, 30);
 assert.equal(plan.length, 30);
-assert.ok(new Set(plan.map((p) => p.country)).size >= 2, 'one day should mix countries');
+assert.equal(new Set(plan.map((p) => p.country)).size, 1);
+assert.ok(plan.every((p) => p.country === 'United States' && p.marketCode === 'US'));
+assert.ok(plan.every((p) => p.currency === 'USD'));
 assert.ok(plan.every((p) => !rulesConfig.markets.denylist[p.marketCode]));
-assert.ok(plan.every((p) => p.currency === leadsConfig.markets.find((m) => m.code === p.marketCode)?.currency));
-pass('market rotation: 30 searches across several countries, no denied country');
+const ohioCities = new Set(leadsConfig.markets[0].regions.find((r) => r.id === 'ohio')!.cities);
+assert.ok(plan.slice(0, 4).every((p) => ohioCities.has(p.city)));
+pass('market plan: 30 searches, United States only, all USD, the first cities are Ohio');
 
 // 3. Lead quality: listicles, directories, chains, franchises, generic names.
 const rejectListicle = assessCandidate({ title: '4 Independent Shaker Heights Coffee Shops', url: 'https://ohiocoffeeclub.com/shaker-heights-coffee-shops', content: 'Four shops.' });
@@ -48,9 +58,9 @@ assert.ok(isNewsTitle('BWG Opens New Brevato Café In Limerick City'));
 assert.ok(isNewsTitle('Caffè Vergnano opens in Limerick City'));
 assert.ok((newsBusinessName('Caffè Vergnano opens in Limerick City') ?? '').includes('Caffè Vergnano'));
 assert.ok(isGenericTitle('Black Hair Salon Cleveland'));
-assert.ok(isGenericTitle('Car Repair Adelaide'));
-assert.ok(isGenericTitle('Apartment Cleaning Limerick'));
-for (const title of ['Black Hair Salon Cleveland, Ohio', 'Car Repair Adelaide', 'Apartment Cleaning Limerick']) {
+assert.ok(isGenericTitle('Car Repair Cleveland'));
+assert.ok(isGenericTitle('Apartment Cleaning Toledo'));
+for (const title of ['Black Hair Salon Cleveland, Ohio', 'Car Repair Cleveland', 'Apartment Cleaning Toledo']) {
   const generic = assessCandidate({ title, url: 'https://example.com/x', content: 'A service.' });
   assert.equal(generic.ok, false, `${title} must be rejected`);
   assert.equal(generic.reason, 'category and place only');
@@ -69,17 +79,19 @@ assert.equal(
 assert.equal(duplicateReason(lead(), lead({ id: 'z', business: 'Other', website: { status: 'unknown', url: 'https://other.com' } })), 'same phone');
 pass('dedupe catches name, domain and phone');
 
-// 5. Scoring and offer in local currency.
+// 5. Scoring and offer in USD.
 const scored = scoreLead(lead());
 assert.equal(scored.bestOffer.id, 'website');
 assert.ok(scored.score > 0 && scored.score <= 100);
-const uk = lead({ id: 'uk', country: 'United Kingdom', countryCode: 'GB', currency: 'GBP' });
-const ukOffer = scoreLead(uk).bestOffer;
-assert.equal(ukOffer.currency, 'GBP');
-assert.equal(ukOffer.price, 279);
-assert.equal(ukOffer.priceLabel, '£279');
-assert.ok(ukOffer.floor < ukOffer.price);
-pass('scoring picks the website offer and prices it in the lead currency');
+// A stale lead from an old market still gets a USD price: the desk sells in the
+// United States only, and the copy never shows another currency.
+const ie = lead({ id: 'ie-old', country: 'Ireland', countryCode: 'IE', currency: 'EUR' });
+const ieOffer = scoreLead(ie).bestOffer;
+assert.equal(ieOffer.currency, 'USD');
+assert.equal(ieOffer.price, 349);
+assert.equal(ieOffer.priceLabel, '$349');
+assert.ok(ieOffer.floor < ieOffer.price);
+pass('scoring picks the website offer and prices it in USD for every lead');
 
 // 6. Email rules: no email, reply, two sends, follow-up window.
 assert.equal(emailEligibility(lead({ email: undefined, website: { status: 'none' } })), 'No email — call or use the form instead');
@@ -97,14 +109,14 @@ assert.equal(emailQueue([lead({ emailStatus: 'unverified' })], [], '2026-12-10',
 assert.equal(emailQueue([lead({ phone: undefined })], [], '2026-12-10', now).length, 1);
 pass('email rules: no email, unverified held, replied, one follow-up after the wait, never a third');
 
-// 7. Draft passes the strict check in USD and GBP; a wrong price fails.
-for (const l of [lead(), uk]) {
+// 7. Draft passes the strict check in USD only; a wrong price fails.
+for (const l of [lead(), ie]) {
   const offer = scoreLead(l).bestOffer;
   const draft = buildDraft(l, offer, emailConfig, 0, 3);
   assert.ok(draft, 'draft should exist');
   const check = checkEmail(draft!, l, offer, emailConfig);
   assert.equal(check.ok, true, `strict check failed: ${check.failures.join('; ')}`);
-  assert.ok(draft!.body.includes(priceLabelFor('website', l.currency as 'USD')));
+  assert.ok(draft!.body.includes('$349'));
   assert.equal(draft!.modelTokens, 0);
 }
 const goodDraft = buildDraft(lead(), scoreLead(lead()).bestOffer, emailConfig)!;
@@ -113,7 +125,7 @@ assert.equal(checkEmail(wrong, lead(), scoreLead(lead()).bestOffer, emailConfig)
 assert.equal(priceFor('website', 'CAD'), 479);
 assert.equal(floorFor('website', 'CAD'), Math.round(479 * 0.7));
 assert.ok(goodDraft.body.includes('1223 Argonne Rd, South Euclid, OH 44121'));
-pass('strict check passes in USD and GBP, fails a wrong price, floor stays fixed, signature has the postal address');
+pass('strict check passes in USD, fails a wrong price, floor stays fixed, signature has the postal address');
 
 // 8. Call sheet: 20 max, hot first, swap only at 10 points, short sheet message.
 const many = Array.from({ length: 25 }, (_, i) =>
