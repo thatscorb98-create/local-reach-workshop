@@ -12,6 +12,36 @@ export type { Observation } from './observation';
 // model cost. The field is stored per email so a later writer can report usage.
 const MODEL_TOKENS = 0;
 
+// A long legal or keyword name is cut to the part people say: up to the first
+// colon, pipe or dash, then to a short word boundary. The rest of the subject
+// stays as written, so "Mr. Roof Cleveland: The Largest Residential Roofers"
+// becomes "Mr. Roof Cleveland: one small fix".
+function shortBusiness(name: string): string {
+  const first = String(name ?? '').split(/[:|–—]|\s-\s/)[0]?.trim() ?? '';
+  const base = first.length >= 3 ? first : String(name ?? '').trim();
+  if (base.length <= 28) return base;
+  const cut = base.slice(0, 28);
+  const atSpace = cut.lastIndexOf(' ');
+  return (atSpace > 12 ? cut.slice(0, atSpace) : cut).replace(/[,.;:-]+$/, '').trim();
+}
+
+// The rule is a subject of at most `max` characters, so a long business name is
+// shortened first and the rest of the subject is kept.
+export function fitSubject(subject: string, lead: Lead, max: number): string {
+  const clean = subject.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const full = String(lead.business ?? '').trim();
+  const short = shortBusiness(full);
+  if (short && short.length < full.length && clean.toLowerCase().includes(full.toLowerCase())) {
+    const replaced = clean.replace(full, short).replace(/\s+/g, ' ').trim();
+    if (replaced.length <= max) return replaced;
+  }
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const atSpace = cut.lastIndexOf(' ');
+  return (atSpace > max * 0.6 ? cut.slice(0, atSpace) : cut).replace(/[,;:\-–—]+$/, '').trim();
+}
+
 export function subjectStyle(subject: string, lead: Lead): string {
   if (subject.includes('?')) return 'question';
   if (subject.toLowerCase().startsWith(lead.business.toLowerCase().slice(0, 8))) return 'name-first';
@@ -147,7 +177,7 @@ export function buildDraft(
   const opening = fill(pick.openingText, lead, parts, cfg, chosen);
   const offerLine = fill(vcfg.offers[chosen.id], lead, parts, cfg, chosen);
   const ask = fill(pick.askText, lead, parts, cfg, chosen);
-  const subject = fill(subjectText, lead, parts, cfg, chosen).replaceAll('\n', ' ').trim();
+  const subject = fitSubject(fill(subjectText, lead, parts, cfg, chosen).replaceAll('\n', ' ').trim(), lead, cfg.checks.subjectMaxLength);
   const body = [opening, '', picked.text, '', offerLine, '', ask, '', signature(cfg), '', cfg.optOut].join('\n');
   const allFacts = factsFor(lead, chosen, cfg, picked.text, parts);
   const template = { id: `${pick.variety.group}-a`, subject: subjectText, body, facts: ['business', 'observation', 'offer', 'price'] };
@@ -207,7 +237,7 @@ function templateDraft(
     demo: demoSentence(lead),
   };
   const body = fill(template.body, lead, parts, cfg, offer);
-  const subject = fill(template.subject, lead, parts, cfg, offer).replaceAll('\n', ' ').trim();
+  const subject = fitSubject(fill(template.subject, lead, parts, cfg, offer).replaceAll('\n', ' ').trim(), lead, cfg.checks.subjectMaxLength);
   const allFacts = factsFor(lead, offer, cfg, observation, parts);
   const facts = allFacts.filter((f) =>
     ['Observation used', 'No-email line', 'Demo link', 'Opt-out line', 'Sender'].includes(f.label) ||
@@ -244,7 +274,7 @@ export function buildFollowUpDraft(lead: Lead, offer: OfferDecision, cfg: EmailC
     demo: demoSentence(lead),
   };
   const body = fill(template.body, lead, parts, cfg, offer);
-  const subject = fill(template.subject, lead, parts, cfg, offer).replaceAll('\n', ' ').trim();
+  const subject = fitSubject(fill(template.subject, lead, parts, cfg, offer).replaceAll('\n', ' ').trim(), lead, cfg.checks.subjectMaxLength);
   return {
     leadId: lead.id,
     kind: 'follow-up',
