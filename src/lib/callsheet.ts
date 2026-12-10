@@ -20,7 +20,7 @@ function ohioSet(): Set<string> {
   );
 }
 
-function isOhio(lead: Lead): boolean {
+export function isOhio(lead: Lead): boolean {
   // The stored place is "Cleveland, OH", so compare the city and the state code.
   const parts = String(lead.neighborhood ?? '').split(',').map((p) => p.trim().toLowerCase());
   if (parts.length > 1 && parts[parts.length - 1] === 'oh') return true;
