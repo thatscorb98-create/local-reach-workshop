@@ -1,13 +1,12 @@
 import { emailConfig, scoreLead } from '../lib/scoring';
 import { useEffect } from 'react';
-import { emailRows } from '../lib/batches';
+import { emailRows, planFor } from '../lib/batches';
 import { buildSheet } from '../lib/callsheet';
 import { rankByProfit, totalExpectedProfit, money } from '../lib/economics';
 import { warmupStatus } from '../lib/warmup';
 import { experimentsForSite } from '../lib/experiments';
 import { rulesConfig } from '../lib/rules';
 import { setSheet, todayISO } from '../lib/store';
-import { dailyPlan } from '../lib/channels';
 import { useAppState } from '../lib/useStore';
 import { fmtDate } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -43,7 +42,7 @@ export function TodayPage() {
   const cost = pipeline.reduce((sum, r) => sum + r.economics.costUsd, 0);
   const perLead = pipeline.length ? expected / pipeline.length : 0;
   const costPerLead = pipeline.length ? cost / pipeline.length : 0;
-  const plan = dailyPlan(state.leads);
+  const plan = planFor(state.leads);
   const top = plan.rows.slice(0, 8);
   const first = ranked[0];
 
@@ -64,7 +63,7 @@ export function TodayPage() {
           <h1>Your desk for {fmtDate(date).split(',')[0]}.</h1>
           <p className="sub">
             {ranked.length} leads pass the need gate · {emails.length} emails built · {sheet.slots.length} calls on the fixed sheet. Today’s plan:{' '}
-            <strong>{plan.label}</strong>. Each lead is worked through the best channel it has.
+            <strong>{plan.label}</strong>. Each lead takes the best channel it has; a call only when it makes the call sheet.
           </p>
         </div>
         <div className="row">
