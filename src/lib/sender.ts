@@ -1,6 +1,6 @@
 export interface SenderStatus {
   available: boolean;
-  provider: 'resend' | 'smtp' | null;
+  provider: 'agentmail' | 'resend' | 'smtp' | null;
   from: string | null;
   replyTo: string | null;
   dailyCap: number;

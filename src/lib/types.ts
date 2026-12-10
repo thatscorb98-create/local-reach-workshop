@@ -1,6 +1,6 @@
-export type WebsiteStatus = 'none' | 'broken' | 'outdated' | 'not_mobile' | 'ok';
-export type LeadStatus = 'new' | 'contacted' | 'opted_out';
-export type LeadSource = 'sample' | 'csv' | 'live';
+export type WebsiteStatus = 'none' | 'broken' | 'outdated' | 'not_mobile' | 'ok' | 'unknown';
+export type LeadStatus = 'new' | 'contacted' | 'replied' | 'bounced' | 'opted_out';
+export type LeadSource = 'search' | 'csv' | 'supabase';
 export type OfferId = 'website' | 'reviews' | 'social' | 'design';
 export type SignalId = 'website' | 'google' | 'unanswered' | 'social' | 'contact' | 'offerFit' | 'distance';
 
@@ -23,30 +23,43 @@ export interface BuildRecord {
   form: BuildForm;
 }
 
+export interface LeadSourceRef {
+  url: string;
+  title?: string;
+  seenAt: string;
+}
+
 export interface Lead {
   id: string;
   business: string;
   category: string;
   neighborhood: string;
-  address: string;
-  distanceMiles: number;
+  address?: string;
+  distanceMiles?: number;
   phone?: string;
   email?: string;
-  hoursListed: boolean;
+  hoursListed?: boolean;
   website: { status: WebsiteStatus; url?: string };
   google: {
-    reviews: number;
-    rating: number;
-    verified: boolean;
-    photos: number;
-    categoryMedianReviews: number;
-    unansweredReviews: number;
+    reviews?: number;
+    rating?: number;
+    verified?: boolean;
+    photos?: number;
+    categoryMedianReviews?: number;
+    unansweredReviews?: number;
   };
-  social: { platforms: string[]; lastPostDays: number | null };
-  branding: { logo: boolean; photos: number };
+  social: { platforms: string[]; lastPostDays: number | null; known: boolean };
+  branding: { logo?: boolean; photos?: number };
+  sources: LeadSourceRef[];
+  fetchedAt: string;
   source: LeadSource;
   status: LeadStatus;
   contactedAt?: string;
+  lastSentAt?: string;
+  repliedAt?: string;
+  bouncedAt?: string;
+  doNotContact?: boolean;
+  followUps: number;
   notes?: LeadNote[];
   builds?: BuildRecord[];
 }
@@ -143,7 +156,14 @@ export interface EmailTemplate {
 export interface EmailConfig {
   sender: { name: string; business: string; email: string };
   optOut: string;
-  daily: { emailCap: number; callBatch: number; leadBatch: number; sendDelaySeconds: number };
+  daily: {
+    emailCap: number;
+    callBatch: number;
+    leadBatch: number;
+    sendDelaySeconds: number;
+    followUpAfterDays: number;
+    followUpDelaySeconds: number;
+  };
   checks: {
     maxWords: number;
     maxExclamation: number;
@@ -151,6 +171,7 @@ export interface EmailConfig {
     bannedWords: string[];
   };
   templates: Record<OfferId, EmailTemplate[]>;
+  followUp: EmailTemplate;
   send: {
     providerOrder: string[];
     fromNameEnv: string;
@@ -159,8 +180,11 @@ export interface EmailConfig {
   };
 }
 
+export type EmailKind = 'first' | 'follow-up';
+
 export interface EmailDraft {
   leadId: string;
+  kind: EmailKind;
   subject: string;
   body: string;
   offer: OfferDecision;
@@ -187,7 +211,23 @@ export interface SentRecord {
   at: string;
   provider: string;
   id?: string;
+  kind: EmailKind;
 }
+
+export interface OutreachInfo {
+  leadId: string;
+  contactedAt?: string;
+  lastSentAt?: string;
+  sends: number;
+  followUps: number;
+  repliedAt?: string;
+  bouncedAt?: string;
+  optedOutAt?: string;
+  lastSubject?: string;
+  lastProvider?: string;
+}
+
+export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface AppState {
   leads: Lead[];
@@ -196,6 +236,10 @@ export interface AppState {
   emails: Record<string, number>;
   sent: SentRecord[];
   calls: Record<string, { done: Record<string, boolean>; notes: Record<string, string> }>;
+  outreach: Record<string, OutreachInfo>;
+  loadStatus: LoadStatus;
+  loadSource?: 'supabase' | 'file';
+  loadError?: string;
+  lastLoadedAt?: string;
   importedAt?: string;
-  liveMergedAt?: string;
 }
