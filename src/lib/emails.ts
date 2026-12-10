@@ -21,7 +21,9 @@ export function openingStyle(body: string, lead: Lead): string {
 }
 
 export function signature(cfg: EmailConfig): string {
-  return `${cfg.sender.name}\n${cfg.sender.business}\n${cfg.sender.email}`;
+  const lines = [cfg.sender.name, cfg.sender.business, cfg.sender.email];
+  if (cfg.sender.address) lines.push(cfg.sender.address);
+  return lines.join('\n');
 }
 
 const known = (n: number | undefined | null): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -94,7 +96,7 @@ function factsFor(lead: Lead, offer: OfferDecision, cfg: EmailConfig, observatio
     { label: 'Best offer', value: `${offer.label} at ${offer.priceLabel}` },
     { label: 'Source', value: lead.sources[0]?.url ?? 'none' },
     { label: 'Opt-out line', value: cfg.optOut },
-    { label: 'Sender', value: `${cfg.sender.name}, ${cfg.sender.business}, ${cfg.sender.email}` },
+    { label: 'Sender', value: `${cfg.sender.name}, ${cfg.sender.business}, ${cfg.sender.email}${cfg.sender.address ? `, ${cfg.sender.address}` : ''}` },
   ];
 }
 
