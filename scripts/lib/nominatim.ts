@@ -14,6 +14,7 @@ import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { businessFromTags, osmLead, type OsmBusiness } from './osm';
 import { duplicateReason, normalizeName, normalizePhone } from './leadQuality';
+import { finderGuard } from '../../src/lib/place';
 import { root } from './env.mjs';
 import type { Lead } from '../../src/lib/types';
 
@@ -100,11 +101,25 @@ export function nominatimBusinesses(rows: NominatimRow[], city: string, term: st
       'addr:housenumber': row.address?.house_number ?? '',
       'addr:street': row.address?.road ?? '',
       'addr:city': town,
+      'addr:state': row.address?.state ?? '',
     };
     const clean: Record<string, string> = {};
     for (const [key, value] of Object.entries(tags)) if (value) clean[key] = value;
     const business = businessFromTags(clean, { type: String(row.osm_type ?? 'node'), id: Number(row.osm_id) }, city, label ?? term);
     if (!business) continue;
+    // The finder guard: the source address must be in Ohio, and the phone must
+    // use an Ohio area code. A phone that fails is cleared, not carried.
+    const guard = finderGuard({
+      state: 'OH',
+      city,
+      phone: business.phone,
+      addressState: clean['addr:state'],
+      addressCity: clean['addr:city'] || city,
+      hasSite: Boolean(business.website),
+    });
+    if (!guard.keep) continue;
+    business.phone = guard.phone;
+    if (!business.phone && !business.website) continue;
     if (business.phone && normalizePhone(business.phone).length < 10) continue;
     // Name and street are the same shop even when the name has a second word.
     const key = `${normalizeName(business.name)}|${normalizeName(business.address ?? '')}`;
