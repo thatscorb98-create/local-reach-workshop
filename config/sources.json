@@ -1,16 +1,6 @@
 {
   "version": "1.0.0",
   "note": "Sources that answer for one city by design. All are keyless.",
-  "trades": [
-    { "id": "auto", "label": "auto repair and tires", "terms": ["auto repair", "tire shop", "brake shop", "oil change"] },
-    { "id": "health", "label": "dentist and chiropractor", "terms": ["dentist", "chiropractor", "dental office"] },
-    { "id": "home", "label": "home services", "terms": ["plumber", "electrician", "roofer", "landscaper", "hvac contractor"] },
-    { "id": "fitness", "label": "gyms and martial arts", "terms": ["gym", "martial arts", "boxing gym"] },
-    { "id": "personal", "label": "salons and barbers", "terms": ["barber", "hair salon", "nail salon"] },
-    { "id": "pet", "label": "pet groomers and vets", "terms": ["dog groomer", "veterinarian", "pet grooming"] },
-    { "id": "food", "label": "food and drink", "terms": ["bakery", "cafe", "deli", "restaurant"] },
-    { "id": "retail", "label": "shops", "terms": ["florist", "hardware store", "dry cleaner"] }
-  ],
   "nominatim": {
     "enabled": true,
     "minGapMs": 1100,
@@ -29,23 +19,23 @@
       "pizza",
       "auto repair",
       "tire shop",
-      "brake shop",
       "dentist",
       "chiropractor",
-      "dental office",
       "plumber",
       "electrician",
       "roofer",
       "landscaper",
-      "hvac contractor",
-      "veterinarian",
       "dry cleaner",
       "laundromat",
       "gym",
       "martial arts",
       "tattoo",
       "florist",
-      "hardware store"
+      "hardware store",
+      "hvac contractor",
+      "veterinarian",
+      "dental office",
+      "brake shop"
     ]
   },
   "directory": {
@@ -53,9 +43,18 @@
     "minGapMs": 1500,
     "pages": 2,
     "providers": [
-      { "id": "bbb", "url": "https://www.bbb.org/us/oh/{citySlug}/category/{termSlug}" },
-      { "id": "chamber", "url": "https://www.chamberofcommerce.com/united-states/ohio/{citySlug}/{termSlug}" },
-      { "id": "yellowpages", "url": "https://www.yellowpages.com/search?search_terms={termSlug}&geo_location_terms={city}%2C+OH&page={page}" }
+      {
+        "id": "bbb",
+        "url": "https://www.bbb.org/us/oh/{citySlug}/category/{termSlug}"
+      },
+      {
+        "id": "chamber",
+        "url": "https://www.chamberofcommerce.com/united-states/ohio/{citySlug}/{termSlug}"
+      },
+      {
+        "id": "yellowpages",
+        "url": "https://www.yellowpages.com/search?search_terms={termSlug}&geo_location_terms={city}%2C+OH&page={page}"
+      }
     ]
   },
   "cityAliases": {
@@ -74,5 +73,86 @@
       "Brook Park",
       "Middleburg Heights"
     ]
-  }
+  },
+  "trades": [
+    {
+      "id": "auto",
+      "label": "auto repair and tires",
+      "terms": [
+        "auto repair",
+        "tire shop",
+        "brake shop",
+        "oil change"
+      ]
+    },
+    {
+      "id": "health",
+      "label": "dentist and chiropractor",
+      "terms": [
+        "dentist",
+        "chiropractor",
+        "dental office"
+      ]
+    },
+    {
+      "id": "home",
+      "label": "home services",
+      "terms": [
+        "plumber",
+        "electrician",
+        "roofer",
+        "landscaper",
+        "hvac contractor",
+        "house cleaning service",
+        "laundromat"
+      ]
+    },
+    {
+      "id": "fitness",
+      "label": "gyms and martial arts",
+      "terms": [
+        "gym",
+        "martial arts",
+        "boxing gym"
+      ]
+    },
+    {
+      "id": "personal",
+      "label": "salons and barbers",
+      "terms": [
+        "barber",
+        "hair salon",
+        "nail salon"
+      ]
+    },
+    {
+      "id": "pet",
+      "label": "pet groomers and vets",
+      "terms": [
+        "dog groomer",
+        "veterinarian",
+        "pet grooming",
+        "pet shop"
+      ]
+    },
+    {
+      "id": "food",
+      "label": "food and drink",
+      "terms": [
+        "bakery",
+        "cafe",
+        "deli",
+        "restaurant"
+      ]
+    },
+    {
+      "id": "retail",
+      "label": "shops",
+      "terms": [
+        "florist",
+        "hardware store",
+        "dry cleaner"
+      ]
+    }
+  ]
 }
