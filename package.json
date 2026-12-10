@@ -1,18 +1,18 @@
 {
   "name": "local-reach-workshop",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/gen-seed.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/gen-seed.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "send": "npm run build && node scripts/serve.mjs",
     "serve": "node scripts/serve.mjs",
-    "seed": "node scripts/gen-seed.mjs",
-    "fetch:live": "node scripts/fetch-live.mjs"
+    "find:leads": "node scripts/find-leads.mjs",
+    "send:batch": "tsx scripts/run-batch.ts",
+    "sync:inbox": "node scripts/sync-inbox.mjs",
+    "mark": "node scripts/mark.mjs"
   },
   "dependencies": {
     "nodemailer": "^6.9.14",
@@ -24,6 +24,7 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "tsx": "^4.19.2",
     "typescript": "^5.5.4",
     "vite": "^5.4.2"
   }
