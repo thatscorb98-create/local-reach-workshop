@@ -1,0 +1,93 @@
+{
+  "sender": {
+    "name": "Corbin Sullivan",
+    "business": "Local Reach Workshop",
+    "email": "thatscorb98@gmail.com"
+  },
+  "optOut": "If you would rather not hear from me, reply stop and I will not write again.",
+  "daily": {
+    "emailCap": 50,
+    "callBatch": 20,
+    "leadBatch": 50,
+    "sendDelaySeconds": 30
+  },
+  "checks": {
+    "maxWords": 150,
+    "maxExclamation": 1,
+    "subjectMaxLength": 70,
+    "bannedWords": [
+      "free money",
+      "guaranteed",
+      "act now",
+      "limited time",
+      "urgent",
+      "100%",
+      "cheapest",
+      "best in the world"
+    ]
+  },
+  "templates": {
+    "website": [
+      {
+        "id": "website-a",
+        "subject": "A simple website for {{business}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI build one-page websites for Cleveland small businesses. The page would show your hours, your services and a button to call you, and it would work well on a phone. The build is $349 once. Before you decide, I can send a preview of the first screen with your name on it.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "website", "offer", "price"]
+      },
+      {
+        "id": "website-b",
+        "subject": "{{business}} — a site that works on a phone",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI make simple one-page sites for local shops. For {{business}} that means your hours, what you sell and a call button, on a page that loads fast on a phone. It is $349 once, not a monthly fee. I can draft a sample layout before you commit to anything.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "website", "offer", "price"]
+      }
+    ],
+    "reviews": [
+      {
+        "id": "reviews-a",
+        "subject": "Your Google reviews at {{business}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI write owner replies to Google reviews for local businesses. Each reply sounds like you, thanks the customer and handles a hard review without arguing. A full pass is $99 once. I can send three sample replies for {{business}} first, so you can see the voice.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
+      },
+      {
+        "id": "reviews-b",
+        "subject": "Replying to reviews at {{business}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI do review reply work for Cleveland businesses: a reply on each review, in your voice, short and polite. The full pass is $99 once. If it helps, I can write three sample replies from your real reviews and send them over first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "unanswered", "offer", "price"]
+      }
+    ],
+    "social": [
+      {
+        "id": "social-a",
+        "subject": "Social posts for {{business}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI run social accounts for local shops: two posts a week, photos of your work, and replies to comments. The plan is $199 a month. I can send a one-page plan for {{business}} before you decide, and you keep it either way.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "social", "offer", "price"]
+      },
+      {
+        "id": "social-b",
+        "subject": "{{business}} — two posts a week",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI handle social media for small Cleveland businesses. That is two posts a week, photos from your shop, and comments answered, for $199 a month. I can put a one-page plan together for {{business}} and send it first.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "social", "offer", "price"]
+      }
+    ],
+    "design": [
+      {
+        "id": "design-a",
+        "subject": "A cleaner look for {{business}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI do design work for small businesses: a simple logo, colours, a sign layout and post templates that match. Design work starts at $149. I can send a one-page design sheet for {{business}} first, with colours and type you can use on a sign or a menu.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "branding", "offer", "price"]
+      },
+      {
+        "id": "design-b",
+        "subject": "Colours and a logo for {{business}}",
+        "body": "Hi — I'm writing about {{business}} in {{neighborhood}}.\n\n{{observation}}\n\nI make design sets for local businesses: a logo, a colour set, a sign layout, and templates for posts. Design work starts at $149. Before you decide, I can send one page with the colours and type for {{business}} so you can see the direction.\n\nWould a short call this week help you decide?\n\n{{signature}}\n\n{{optOut}}",
+        "facts": ["business", "neighborhood", "branding", "offer", "price"]
+      }
+    ]
+  },
+  "send": {
+    "providerOrder": ["resend", "smtp"],
+    "fromNameEnv": "MAIL_FROM_NAME",
+    "fromEmailEnv": "MAIL_FROM_EMAIL",
+    "replyToEnv": "MAIL_REPLY_TO"
+  }
+}
