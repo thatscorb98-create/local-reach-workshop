@@ -1,0 +1,92 @@
+// 38. The phone dashboard: every call outcome, deal stage and reply rule comes
+// from config/dashboard.json, the drafts follow the owner's rules, and the
+// prices are untouched.
+import assert from 'node:assert/strict';
+import { lead, pass } from './lib/testKit';
+import { draftAnswer, draftIssues, wordCount } from '../src/lib/dash/replyDraft';
+import { callOutcome, dashConfig, dealStage, money, offerById } from '../src/lib/dash/config';
+import { callReady, moneyTotals } from '../src/lib/dash/model';
+import type { CallRecord, DealRecord } from '../src/lib/dash/db';
+
+const website = offerById('website');
+assert.ok(website, 'the website offer is in config/offers.json');
+
+// The prices the owner set never move because of this page.
+assert.equal(offerById('website')?.price, 349);
+assert.equal(offerById('reviews')?.price, 99);
+assert.equal(offerById('social')?.price, 199);
+assert.equal(offerById('design')?.price, 149);
+
+// The five call outcomes, and the deal stage each one opens.
+assert.deepEqual(
+  dashConfig.callOutcomes.map((o) => o.id),
+  ['no_answer', 'call_back', 'not_interested', 'quote', 'sold'],
+);
+assert.equal(callOutcome('quote')?.dealStage, 'quoted');
+assert.equal(callOutcome('sold')?.dealStage, 'won');
+assert.equal(callOutcome('no_answer')?.dealStage, null);
+assert.equal(callOutcome('sold')?.close, true);
+assert.equal(dealStage('lost')?.kind, 'lost');
+
+// A reply draft that asks for a price and one that does not.
+const priceAsk = draftAnswer({
+  business: 'Boro Bakery',
+  text: 'How much is a website?',
+  offer: website!,
+  priceLabel: website!.priceLabel,
+  asksPrice: true,
+  asksCall: false,
+});
+const plain = draftAnswer({
+  business: 'Boro Bakery',
+  text: 'Sounds good',
+  offer: website!,
+  priceLabel: website!.priceLabel,
+  asksPrice: false,
+  asksCall: false,
+});
+
+for (const draft of [priceAsk, plain]) {
+  assert.deepEqual(draftIssues(draft), [], draft);
+  assert.ok(wordCount(draft) < dashConfig.reply.maxWords);
+  assert.ok(draft.trimEnd().endsWith(dashConfig.reply.optOut));
+  assert.ok(draft.includes('Corbin Sullivan, Local Reach Workshop'));
+  assert.ok(draft.includes('thatscorb98@gmail.com'));
+  assert.ok(draft.includes('1223 Argonne Rd, South Euclid, OH 44121'));
+  assert.ok(!/[!]/.test(draft));
+  assert.ok(!/[—–]/.test(draft));
+  assert.ok(!/\bai\b/i.test(draft));
+}
+
+// The rules catch a draft that breaks them.
+assert.ok(draftIssues(plain.replace('Hi,', 'Hi —')).includes('dash used as punctuation'));
+assert.ok(draftIssues(`${plain}\n\nI am an AI.`).length > 0);
+assert.ok(draftIssues(`${plain}\n\n- one\n- two`).includes('list'));
+assert.ok(draftIssues(plain.replace('Hi,', 'Hi!')).includes('exclamation mark'));
+assert.ok(draftIssues(plain.replace(dashConfig.reply.optOut, '')).includes('missing opt-out line'));
+
+// Money totals count quoted, won and lost separately.
+const deals: DealRecord[] = [
+  { id: 'd1', lead_id: null, business: 'A', amount: 349, stage: 'quoted', note: null, at: '2026-12-10T10:00:00Z' },
+  { id: 'd2', lead_id: null, business: 'B', amount: 199, stage: 'won', note: null, at: '2026-12-10T11:00:00Z' },
+  { id: 'd3', lead_id: null, business: 'C', amount: 99, stage: 'lost', note: null, at: '2026-12-10T12:00:00Z' },
+];
+assert.deepEqual(moneyTotals(deals), { quoted: 349, won: 199, lost: 99 });
+assert.equal(money(1234), '$1,234');
+
+// A lead with no phone is never ready to call. A lead sold on a call drops out.
+const noPhone = lead({ id: 'no-phone', business: 'No Phone Cafe', phone: '', neighborhood: 'Cleveland, OH' });
+const withPhone = lead({ id: 'with-phone', business: 'Boro Bakery', phone: '(216) 555-0101', neighborhood: 'Cleveland, OH' });
+assert.equal(callReady([noPhone], [], []).length, 0, 'no phone, no call');
+const sold: CallRecord = {
+  id: 'c1',
+  lead_id: withPhone.id,
+  business: withPhone.business,
+  outcome: 'sold',
+  at: '2026-12-10T12:00:00Z',
+  note: null,
+};
+assert.equal(callReady([withPhone], [sold], []).filter((r) => r.lead.id === withPhone.id).length, 0, 'a sold lead leaves the queue');
+assert.ok(callReady([withPhone], [], []).length <= dashConfig.calls.perDay, 'the phone list stops at the daily size');
+
+pass('phone dashboard: outcomes, stages, prices and reply drafts follow config/dashboard.json');

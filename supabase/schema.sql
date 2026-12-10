@@ -221,3 +221,88 @@ drop trigger if exists leads_touch_updated_at on public.leads;
 create trigger leads_touch_updated_at
   before update on public.leads
   for each row execute function public.touch_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Phone dashboard: calls, deals and replies, written only by the owner.
+-- The page signs in with a magic link. `is_owner` reads the email in the
+-- signed token, so a signed-in stranger can read nothing and write nothing.
+-- Run the whole file again after an upgrade.
+-- ---------------------------------------------------------------------------
+alter table public.calls add column if not exists business text;
+alter table public.calls add column if not exists at timestamptz;
+update public.calls set at = coalesce(at, called_at, now()) where at is null;
+alter table public.calls alter column at set default now();
+alter table public.calls alter column at set not null;
+
+create index if not exists calls_at_idx on public.calls (at desc);
+create index if not exists calls_lead_idx on public.calls (lead_id);
+
+create table if not exists public.deals (
+  id uuid primary key default gen_random_uuid(),
+  lead_id text references public.leads (id) on delete set null,
+  business text not null,
+  amount numeric not null default 0 check (amount >= 0),
+  stage text not null default 'quoted' check (stage in ('quoted', 'won', 'lost')),
+  note text,
+  at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists deals_stage_idx on public.deals (stage);
+create index if not exists deals_at_idx on public.deals (at desc);
+
+create table if not exists public.replies (
+  id uuid primary key default gen_random_uuid(),
+  lead_id text references public.leads (id) on delete set null,
+  sender text not null,
+  subject text,
+  preview text,
+  draft text,
+  at timestamptz not null default now(),
+  handled boolean not null default false
+);
+
+create index if not exists replies_at_idx on public.replies (at desc);
+create index if not exists replies_handled_idx on public.replies (handled);
+
+create or replace function public.is_owner()
+returns boolean
+language sql
+stable
+as $$
+  select coalesce(auth.jwt() ->> 'email', '') = 'thatscorb98@gmail.com'
+$$;
+
+alter table public.leads enable row level security;
+alter table public.emails enable row level security;
+alter table public.calls enable row level security;
+alter table public.deals enable row level security;
+alter table public.replies enable row level security;
+
+-- The owner may read the leads and the send log, and read and write calls,
+-- deals and replies. Nobody may delete a row with the public key.
+drop policy if exists "leads owner read" on public.leads;
+create policy "leads owner read" on public.leads for select to authenticated using (public.is_owner());
+
+drop policy if exists "emails owner read" on public.emails;
+create policy "emails owner read" on public.emails for select to authenticated using (public.is_owner());
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['calls', 'deals', 'replies']
+  loop
+    execute format('drop policy if exists "%s owner read" on public.%I', t, t);
+    execute format('create policy "%s owner read" on public.%I for select to authenticated using (public.is_owner())', t, t);
+    execute format('drop policy if exists "%s owner insert" on public.%I', t, t);
+    execute format('create policy "%s owner insert" on public.%I for insert to authenticated with check (public.is_owner())', t, t);
+    execute format('drop policy if exists "%s owner update" on public.%I', t, t);
+    execute format('create policy "%s owner update" on public.%I for update to authenticated using (public.is_owner()) with check (public.is_owner())', t, t);
+    execute format('grant select, insert, update on public.%I to authenticated', t);
+    execute format('revoke delete on public.%I from authenticated, anon', t);
+  end loop;
+end;
+$$;
+
+grant select on public.leads, public.emails to authenticated;
